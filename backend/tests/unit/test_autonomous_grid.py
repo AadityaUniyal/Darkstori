@@ -46,13 +46,8 @@ def test_self_healing_multi_hub_mesh():
     engine = SelfHealingGridEngine()
     result = engine.evaluate_grid_transshipments()
 
-    assert result["active_hubs_count"] == 4
-    assert result["total_transshipments_queued"] >= 2
-    assert result["total_spoilage_units_saved"] > 0
-    assert result["net_grid_alpha_inr"] > 0
-    assert len(result["hubs_topology"]) == 4
-
-    first_transfer = result["transshipments"][0]
-    assert first_transfer["source_hub"] == "HUB-KOR"
-    assert first_transfer["target_hub"] == "HUB-IND"
-    assert first_transfer["net_economic_gain_inr"] > 0
+    assert result["data_mode"] == "unavailable"
+    assert result["active_hubs_count"] == 0
+    assert result["total_transshipments_queued"] == 0
+    assert result["transshipments"] == []
+    assert "Connect at least two active stores" in result["note"]

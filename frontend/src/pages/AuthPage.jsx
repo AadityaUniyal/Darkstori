@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
   Mail,
   Lock,
@@ -14,21 +14,14 @@ import {
   Building2,
   Sparkles,
   ArrowRight,
-  ShieldCheck,
   ChevronLeft,
-  MapPin,
-  Clock,
-  Bike,
   Compass,
   Layers,
-  Truck,
-  Check,
-  Store
+  Truck
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useRole } from '../context/RoleContext';
 import { useCity } from '../context/CityContext';
-import { api } from '../services/api';
 import AmbientBackground from '../components/AmbientBackground';
 import './AuthPage.css';
 
@@ -68,20 +61,6 @@ const UNIFIED_PERSONAS = [
   }
 ];
 
-const METRO_CITIES = [
-  { name: 'Bangalore', localities: 'Indiranagar, HSR Layout, Koramangala, Whitefield', defaultPin: '560038' },
-  { name: 'Mumbai', localities: 'Bandra West, Andheri East, BKC, Powai', defaultPin: '400050' },
-  { name: 'Delhi', localities: 'Saket, Hauz Khas, Gurugram Phase 5, Noida Sector 62', defaultPin: '110017' },
-  { name: 'Hyderabad', localities: 'Gachibowli, Hitec City, Madhapur, Jubilee Hills', defaultPin: '500081' },
-  { name: 'Chennai', localities: 'T. Nagar, Adyar, Velachery, OMR Tech Corridor', defaultPin: '600020' },
-  { name: 'Kolkata', localities: 'Salt Lake Sector V, New Town, Park Street', defaultPin: '700091' },
-  { name: 'Pune', localities: 'Kothrud, Baner, Viman Nagar, Hinjewadi', defaultPin: '411038' },
-  { name: 'Jaipur', localities: 'Malviya Nagar, Vaishali Nagar, C-Scheme', defaultPin: '302017' },
-  { name: 'Lucknow', localities: 'Gomti Nagar, Hazratganj, Aliganj', defaultPin: '226010' },
-  { name: 'Chandigarh', localities: 'Sector 17, Sector 35, Mohali Phase 7', defaultPin: '160017' },
-  { name: 'Kochi', localities: 'Kakkanad Infopark, Panampilly Nagar, Edappally', defaultPin: '682030' },
-];
-
 export default function AuthPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -89,38 +68,26 @@ export default function AuthPage() {
   const { setRole: setGlobalRole } = useRole();
   const { setSelectedCity: setGlobalCity } = useCity();
 
+  const sandboxEnabled = import.meta.env.VITE_ENABLE_SANDBOX === 'true';
   const queryParams = new URLSearchParams(location.search);
-  const initialMode = location.pathname === '/register' || queryParams.get('mode') === 'register' ? 'register' : (queryParams.get('mode') || 'login');
+  const requestedMode = queryParams.get('mode');
+  const initialMode = location.pathname === '/register' || requestedMode === 'register'
+    ? 'register'
+    : (sandboxEnabled && requestedMode === 'demo' ? 'demo' : 'login');
   const initialRoleParam = queryParams.get('role');
   
   const [authMode, setAuthMode] = useState(initialMode);
   const [selectedRole, setSelectedRole] = useState(initialRoleParam || 'executive');
-  const [selectedCity, setSelectedCity] = useState('Bangalore');
+  const [selectedCity, setSelectedCity] = useState('');
 
   // Input Fields for New Users & Returning Users
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [organization, setOrganization] = useState('');
-  const [storeName, setStoreName] = useState('');
-  const [pincode, setPincode] = useState('560038');
-  const [targetSla, setTargetSla] = useState('10m');
-  const [fleetSize, setFleetSize] = useState('12');
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
   const [onboardingSuccess, setOnboardingSuccess] = useState(null);
-
-  // Automatically adjust default PIN and Pod Name when city changes
-  const handleCityChange = (newCity) => {
-    setSelectedCity(newCity);
-    const meta = METRO_CITIES.find(c => c.name === newCity);
-    if (meta) {
-      setPincode(meta.defaultPin);
-      if (!storeName || storeName.includes('Pod')) {
-        setStoreName(`DarkStori - ${newCity} Pod 01`);
-      }
-    }
-  };
 
   // Auth Mutation
   const authMutation = useMutation({
@@ -133,12 +100,7 @@ export default function AuthPage() {
           password: payload.password,
           full_name: payload.fullName,
           organization: payload.organization,
-          city: payload.city,
           role: payload.role,
-          store_name: payload.storeName,
-          pincode: payload.pincode,
-          sla: payload.sla,
-          fleet: parseInt(payload.fleet, 10) || 12
         });
       }
     },
@@ -148,12 +110,7 @@ export default function AuthPage() {
       if (authMode === 'register') {
         setOnboardingSuccess({
           fullName,
-          organization: organization || 'DarkStori Hub Network',
-          storeName: storeName || `DarkStori - ${selectedCity} Pod 01`,
-          city: selectedCity,
-          pincode,
-          sla: targetSla,
-          fleet: fleetSize,
+          organization,
           role: selectedRole,
           targetRoute: selectedRole === 'store-gm' ? '/floor' : selectedRole === 'fleet-commander' ? '/dispatch' : '/expansion'
         });
@@ -190,9 +147,6 @@ export default function AuthPage() {
         newErrors.password = 'Password must contain at least one digit (0-9)';
       }
 
-      if (!pincode.trim() || !/^\d{6}$/.test(pincode.trim())) {
-        newErrors.pincode = 'Enter a valid 6-digit Indian PIN code';
-      }
     } else if (authMode === 'login') {
       if (!password) {
         newErrors.password = 'Password is required';
@@ -211,12 +165,7 @@ export default function AuthPage() {
       password,
       fullName,
       organization,
-      city: selectedCity,
       role: selectedRole,
-      storeName: storeName || `DarkStori - ${selectedCity} Pod 01`,
-      pincode,
-      sla: targetSla,
-      fleet: fleetSize
     });
   };
 
@@ -273,13 +222,15 @@ export default function AuthPage() {
             >
               Register New Hub
             </button>
-            <button
-              className={`auth-tab-btn ${authMode === 'demo' ? 'active' : ''}`}
-              onClick={() => { setAuthMode('demo'); setErrors({}); }}
-            >
-              <Sparkles size={14} className="sparkle-gold" />
-              <span>Instant Sandbox</span>
-            </button>
+            {sandboxEnabled && (
+              <button
+                className={`auth-tab-btn ${authMode === 'demo' ? 'active' : ''}`}
+                onClick={() => { setAuthMode('demo'); setErrors({}); }}
+              >
+                <Sparkles size={14} className="sparkle-gold" />
+                <span>Local Sandbox</span>
+              </button>
+            )}
           </div>
 
           {/* NEW USER ONBOARDING SUCCESS CONFIRMATION */}
@@ -289,24 +240,16 @@ export default function AuthPage() {
                 <CheckCircle2 size={32} />
               </div>
               <div>
-                <h2 className="text-2xl font-bold text-white tracking-tight">DarkStori Pod Successfully Provisioned!</h2>
+                <h2 className="text-2xl font-bold text-white tracking-tight">Workspace created</h2>
                 <p className="text-sm text-white/70 max-w-md mx-auto mt-1.5">
-                  Welcome <strong className="text-white">{onboardingSuccess.fullName}</strong>. Your micro-warehouse pod has been cryptographically registered on Neon PostgreSQL with your exact inputs.
+                  Welcome <strong className="text-white">{onboardingSuccess.fullName}</strong>. Add your first verified store from the map before using inventory, dispatch, or optimisation workflows.
                 </p>
               </div>
 
               <div className="p-4 rounded-xl bg-white/[0.04] border border-white/10 text-xs font-mono text-left max-w-md mx-auto space-y-2.5">
                 <div className="flex justify-between items-center text-white/70">
-                  <span>Registered Pod Name:</span>
-                  <span className="text-amber-400 font-bold">{onboardingSuccess.storeName}</span>
-                </div>
-                <div className="flex justify-between items-center text-white/70">
-                  <span>Metro & PIN Code:</span>
-                  <span className="text-white font-bold">{onboardingSuccess.city} ({onboardingSuccess.pincode})</span>
-                </div>
-                <div className="flex justify-between items-center text-white/70">
-                  <span>Target SLA & Swarm Fleet:</span>
-                  <span className="text-emerald-400 font-bold">{onboardingSuccess.sla} SLA · {onboardingSuccess.fleet} Riders</span>
+                  <span>Store status:</span>
+                  <span className="text-amber-400 font-bold">No store registered yet</span>
                 </div>
                 <div className="flex justify-between items-center text-white/70">
                   <span>Assigned Operational Lens:</span>
@@ -322,7 +265,7 @@ export default function AuthPage() {
                 onClick={() => navigate(onboardingSuccess.targetRoute, { replace: true })}
                 className="w-full max-w-md mx-auto py-3.5 rounded-xl bg-gradient-to-r from-[#FF9F1C] to-[#FFB703] text-black font-bold text-sm tracking-wide shadow-lg shadow-[#FF9F1C]/25 flex items-center justify-center gap-2 hover:brightness-110 transition-all cursor-pointer"
               >
-                <span>Launch My DarkStori Pod</span>
+                  <span>Open workspace and add a store</span>
                 <ArrowRight size={16} />
               </button>
             </div>
@@ -338,32 +281,8 @@ export default function AuthPage() {
                 <p>
                   {authMode === 'login'
                     ? 'Enter your credentials to access your dark store operations shift.'
-                    : 'Configure your company profile, focus metro, and initial dark store pod.'}
+                    : 'Create a workspace first, then register each physical store from an operator-selected location.'}
                 </p>
-                {authMode === 'login' && (
-                  <div className="mt-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-left text-xs space-y-1">
-                    <div className="flex items-center justify-between text-amber-300 font-mono font-bold">
-                      <span className="flex items-center gap-1.5">
-                        <ShieldCheck size={14} className="text-amber-400" />
-                        <span>Pre-seeded Enterprise Credentials:</span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEmail('admin@darkstori.io');
-                          setPassword('Password123!');
-                          setErrors({});
-                        }}
-                        className="text-[11px] px-2 py-0.5 rounded bg-amber-400 text-black font-bold hover:bg-amber-300 transition-colors cursor-pointer"
-                      >
-                        Auto-Fill
-                      </button>
-                    </div>
-                    <div className="text-[11px] text-slate-300 font-mono">
-                      Email: <code className="text-amber-300 select-all">admin@darkstori.io</code> &bull; Password: <code className="text-amber-300 select-all">Password123!</code>
-                    </div>
-                  </div>
-                )}
               </div>
 
               {errors.submit && (
@@ -410,99 +329,21 @@ export default function AuthPage() {
                       </div>
                     </div>
 
-                    {/* SECTION 2: DARK STORE POD INPUTS */}
+                    {/* SECTION 2: WORKSPACE ROLE */}
                     <div className="text-[11px] font-mono uppercase tracking-wider text-amber-400/90 font-bold mt-3 mb-1">
-                      2. Dark Store Pod Parameters
+                      2. Workspace role
                     </div>
                     <div className="input-group-row">
                       <div className="input-wrap">
-                        <label>Store Pod Name</label>
-                        <div className="input-with-icon">
-                          <Store size={16} className="field-icon" />
-                          <input
-                            type="text"
-                            placeholder={`DarkStori - ${selectedCity} Pod 01`}
-                            value={storeName}
-                            onChange={(e) => setStoreName(e.target.value)}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="input-wrap">
-                        <label>Focus Metro City</label>
-                        <select
-                          value={selectedCity}
-                          onChange={(e) => handleCityChange(e.target.value)}
-                          className="w-full bg-[#0a0f18] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#F59E0B]"
-                        >
-                          {METRO_CITIES.map(c => (
-                            <option key={c.name} value={c.name}>{c.name} ({c.localities.split(',')[0]})</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="input-group-row">
-                      <div className="input-wrap">
-                        <label>PIN Code</label>
-                        <div className="input-with-icon">
-                          <MapPin size={16} className="field-icon" />
-                          <input
-                            type="text"
-                            placeholder="560038"
-                            maxLength={6}
-                            value={pincode}
-                            onChange={(e) => setPincode(e.target.value)}
-                          />
-                        </div>
-                        {errors.pincode && <span className="field-error">{errors.pincode}</span>}
-                      </div>
-
-                      <div className="input-wrap">
-                        <label>Target Delivery SLA</label>
-                        <div className="input-with-icon">
-                          <Clock size={16} className="field-icon" />
-                          <select
-                            value={targetSla}
-                            onChange={(e) => setTargetSla(e.target.value)}
-                            className="w-full bg-[#0a0f18] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#F59E0B]"
-                          >
-                            <option value="8m">8 Minutes (Hyper-Density)</option>
-                            <option value="10m">10 Minutes (Standard Sub-10)</option>
-                            <option value="12m">12 Minutes (Expanded Radial)</option>
-                          </select>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="input-group-row">
-                      <div className="input-wrap">
-                        <label>Active Rider Swarm Fleet</label>
-                        <div className="input-with-icon">
-                          <Bike size={16} className="field-icon" />
-                          <select
-                            value={fleetSize}
-                            onChange={(e) => setFleetSize(e.target.value)}
-                            className="w-full bg-[#0a0f18] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#F59E0B]"
-                          >
-                            <option value="8">8 EV Two-Wheelers</option>
-                            <option value="12">12 EV Two-Wheelers (Recommended)</option>
-                            <option value="18">18 EV Two-Wheelers (Peak Rush)</option>
-                            <option value="24">24 EV Two-Wheelers (High Volume)</option>
-                          </select>
-                        </div>
-                      </div>
-
-                      <div className="input-wrap">
-                        <label>Operational Lens</label>
+                        <label>Operational lens</label>
                         <select
                           value={selectedRole}
                           onChange={(e) => setSelectedRole(e.target.value)}
                           className="w-full bg-[#0a0f18] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#F59E0B]"
                         >
-                          <option value="executive">Executive (Expansion, CapEx & ROI)</option>
-                          <option value="store-gm">Store GM (Floor Throughput & Zero-Waste)</option>
-                          <option value="fleet-commander">Fleet Commander (10-Min VRP SLA Radar)</option>
+                          <option value="executive">Executive — expansion and economics</option>
+                          <option value="store-gm">Store GM — floor and inventory</option>
+                          <option value="fleet-commander">Fleet commander — dispatch</option>
                         </select>
                       </div>
                     </div>
@@ -512,7 +353,7 @@ export default function AuthPage() {
                 {/* SECTION 3: CREDENTIALS */}
                 {authMode === 'register' && (
                   <div className="text-[11px] font-mono uppercase tracking-wider text-amber-400/90 font-bold mt-3 mb-1">
-                    3. Access Credentials
+                    3. Access credentials
                   </div>
                 )}
 
@@ -568,7 +409,7 @@ export default function AuthPage() {
                     </span>
                   ) : (
                     <span>
-                      {authMode === 'login' ? 'Sign In to DarkStori' : 'Initialize DarkStori Pod & Launch'}
+                      {authMode === 'login' ? 'Sign In to DarkStori' : 'Register Workspace & Launch'}
                     </span>
                   )}
                 </button>
@@ -577,12 +418,12 @@ export default function AuthPage() {
           )}
 
           {/* FAST-PASS ROLES MODE */}
-          {!onboardingSuccess && authMode === 'demo' && (
+          {sandboxEnabled && !onboardingSuccess && authMode === 'demo' && (
             <div className="p-6 space-y-4">
               <div className="text-center mb-6">
-                <h3 className="text-lg font-bold text-white tracking-tight">Instant Operational Fast-Pass</h3>
+                <h3 className="text-lg font-bold text-white tracking-tight">Local fixture sandbox</h3>
                 <p className="text-xs text-white/60 mt-1">
-                  Launch DarkStori immediately through pre-calibrated role personas with live on-ground telemetry.
+                  Uses generated identities and fixture context for local UI development; it is not live operational telemetry.
                 </p>
               </div>
 

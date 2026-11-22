@@ -55,9 +55,9 @@ class UserRegister(BaseModel):
     full_name: str = ""
     username: str = ""
     organization: str = ""
-    city: Optional[str] = "Bangalore"
+    city: Optional[str] = None
     role: Optional[str] = "executive"
-    pincode: Optional[str] = "560034"
+    pincode: Optional[str] = None
     store_name: Optional[str] = None
 
     @field_validator("password")
@@ -209,40 +209,9 @@ async def register(
     )
     db.add(new_user)
 
-    # Immediately provision initial DarkStori Pod for this organization
-    try:
-        from backend.database.models.models import DarkStore
-        city_coords = {
-            "Bangalore": (12.9716, 77.5946, "560001"),
-            "Mumbai": (19.0760, 72.8777, "400001"),
-            "Delhi": (28.6139, 77.2090, "110001"),
-            "Delhi NCR": (28.6139, 77.2090, "110001"),
-            "Hyderabad": (17.3850, 78.4867, "500001"),
-            "Chennai": (13.0827, 80.2707, "600001"),
-            "Kolkata": (22.5726, 88.3639, "700001"),
-            "Pune": (18.5204, 73.8567, "411001"),
-            "Jaipur": (26.9124, 75.7873, "302001"),
-            "Lucknow": (26.8467, 80.9462, "226001"),
-            "Chandigarh": (30.7333, 76.7794, "160017"),
-            "Kochi": (9.9312, 76.2673, "682001"),
-        }
-        chosen_city = user.city or "Bangalore"
-        coords = city_coords.get(chosen_city, (12.9716, 77.5946, "560001"))
-        store_title = user.store_name or f"DarkStori - {workspace_name} Pod 01"
-        initial_store = DarkStore(
-            platform="DarkStori",
-            store_name=store_title,
-            city=chosen_city,
-            pincode=user.pincode or coords[2],
-            latitude=coords[0],
-            longitude=coords[1],
-            city_tier="Tier-1",
-            organization_id=workspace.id,
-            is_active=True,
-        )
-        db.add(initial_store)
-    except Exception as store_err:
-        logger.warning(f"Could not provision initial store: {store_err}")
+    # A workspace is intentionally created without a store.  Coordinates and
+    # operating capacity must come from an operator-selected location, not a
+    # city-centre fallback fabricated during registration.
 
     try:
         await db.flush()
@@ -286,8 +255,14 @@ async def demo_login(
     req: Optional[DemoLoginRequest] = None,
     db: AsyncSession = Depends(get_db)
 ):
-    """Authenticate or generate a sandbox demo persona with genuine signed tokens."""
-    allow_demo = getattr(settings, "ALLOW_DEMO_LOGIN", True) or settings.ENVIRONMENT.strip().lower() in {"development", "test"}
+    """Authenticate a deliberately enabled local sandbox persona.
+
+    This endpoint creates fixture users, so it must never be reachable just
+    because an environment happens to be development-like. Both an explicit
+    flag and a non-production environment are required.
+    """
+    environment = settings.ENVIRONMENT.strip().lower()
+    allow_demo = settings.ALLOW_DEMO_LOGIN and environment in {"development", "testing", "test"}
     if not allow_demo:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Demo login is unavailable")
     req = req or DemoLoginRequest()

@@ -18,7 +18,7 @@ from backend.database.connection import get_db
 from backend.database.models.models import (
     AuditLog, StockLedger, DarkStore, ProductBatch, StoreLayout
 )
-from backend.core.security import verify_token, verify_token_optional
+from backend.core.security import require_roles, verify_token, verify_token_optional
 from backend.ml.thermodynamic_slotting import slotting_engine
 from backend.ml.swarm_intercept import swarm_engine
 from backend.ml.self_healing_grid import grid_engine
@@ -187,9 +187,10 @@ async def get_multi_hub_mesh(
             batches = list(batches_res.scalars().all())
 
         result = grid_engine.evaluate_grid_transshipments(live_stores=stores, live_batches=batches)
+        is_ready = len(stores) >= 2 and bool(batches)
         return {
-            "status": "operational",
-            "data_mode": "operational_live",
+            "status": "operational" if is_ready else "unavailable",
+            "data_mode": "operational_live" if is_ready else "unavailable",
             "city": city,
             "data": result
         }
@@ -201,7 +202,7 @@ async def get_multi_hub_mesh(
 async def execute_and_persist_transshipment(
     req: TransshipmentExecuteRequest,
     db: AsyncSession = Depends(get_db),
-    payload: Optional[dict] = Depends(verify_token_optional),
+    payload: dict = Depends(require_roles("admin", "regional_head", "store-gm", "store_gm", "gm")),
 ):
     """
     Executes and persists an autonomous inter-hub transshipment in the live database:
@@ -209,20 +210,32 @@ async def execute_and_persist_transshipment(
     2. Credits deficit inventory to Target Hub in StockLedger
     3. Records full immutable AuditLog entry with vehicle telemetry & saved Rupee alpha
     """
-    src_store = (await db.execute(select(DarkStore).where(DarkStore.store_name.ilike(f"%{req.source_hub_name}%")))).scalars().first()
-    tgt_store = (await db.execute(select(DarkStore).where(DarkStore.store_name.ilike(f"%{req.target_hub_name}%")))).scalars().first()
-    
-    src_id = src_store.id if src_store else 1
-    tgt_id = tgt_store.id if tgt_store else 2
-    
-    items_transferred = req.items or [{"sku": "Amul Fresh Milk 500ml", "qty": 120}]
+    raw_org = payload.get("org_id") or payload.get("organization_id")
+    if not str(raw_org or "").isdigit() or int(raw_org) <= 0:
+        raise HTTPException(status_code=403, detail="An organization-scoped account is required")
+    organization_id = int(raw_org)
+    src_store = (await db.execute(
+        select(DarkStore).where(DarkStore.store_name == req.source_hub_name, DarkStore.organization_id == organization_id)
+    )).scalars().first()
+    tgt_store = (await db.execute(
+        select(DarkStore).where(DarkStore.store_name == req.target_hub_name, DarkStore.organization_id == organization_id)
+    )).scalars().first()
+    if not src_store or not tgt_store or src_store.id == tgt_store.id:
+        raise HTTPException(status_code=404, detail="Source and destination must be distinct stores in this workspace")
+    if not req.items:
+        raise HTTPException(status_code=422, detail="At least one recorded transfer item is required")
+    src_id, tgt_id = src_store.id, tgt_store.id
+    items_transferred = req.items
     for item in items_transferred:
         sku = item.get("sku") or item.get("name") or "Dairy Batch SKU"
         qty = int(item.get("qty") or item.get("quantity") or 50)
-        db.add(StockLedger(store_id=src_id, sku_name=sku, quantity_changed=-qty, reason="TRANSSHIPMENT_OUT"))
-        db.add(StockLedger(store_id=tgt_id, sku_name=sku, quantity_changed=+qty, reason="TRANSSHIPMENT_IN"))
+        if qty <= 0:
+            raise HTTPException(status_code=422, detail="Transfer quantities must be positive")
+        db.add(StockLedger(organization_id=organization_id, store_id=src_id, sku_name=sku, quantity_changed=-qty, reason="TRANSSHIPMENT_OUT"))
+        db.add(StockLedger(organization_id=organization_id, store_id=tgt_id, sku_name=sku, quantity_changed=+qty, reason="TRANSSHIPMENT_IN"))
 
     audit = AuditLog(
+        organization_id=organization_id,
         action="TRANSSHIPMENT_EXECUTED",
         target_table="stock_ledger",
         new_state={

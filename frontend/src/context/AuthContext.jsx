@@ -157,16 +157,17 @@ export function AuthProvider({ children }) {
       const data = await api.register(userData);
       if (data.access_token) {
         const payload = JSON.parse(atob(data.access_token.split('.')[1]));
-        const storeData = {
-          id: data.store_id || 1,
-          name: userData.store_name || `DarkStori - ${userData.organization || 'My Hub'} Pod 01`,
-          city: userData.city || 'Bangalore',
-          pincode: userData.pincode || '560034',
-          sla: userData.sla || '10m',
-          fleet: userData.fleet || 12
-        };
+        const storeData = data.store_name && data.store_id ? {
+          id: data.store_id,
+          name: data.store_name,
+          city: data.city || null,
+        } : null;
 
-        localStorage.setItem('darkstori_active_store', JSON.stringify(storeData));
+        if (storeData) {
+          localStorage.setItem('darkstori_active_store', JSON.stringify(storeData));
+        } else {
+          localStorage.removeItem('darkstori_active_store');
+        }
         if (userData.city) localStorage.setItem('darkstori_selected_city', userData.city);
 
         const registeredUser = {

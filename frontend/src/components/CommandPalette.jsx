@@ -26,7 +26,8 @@ import {
   Webhook,
   UploadCloud,
   Eye,
-  ShieldCheck
+  ShieldCheck,
+  Smartphone
 } from 'lucide-react';
 import { useCity } from '../context/CityContext';
 import { useRole } from '../context/RoleContext';

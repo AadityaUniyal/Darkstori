@@ -206,7 +206,7 @@ export default function BenchmarksPage() {
 
           <p className="text-xs text-zinc-400 leading-relaxed">
             Eliminates 12–16 minute return-to-depot delays during traffic spikes by finding the optimal physical midpoint
-            rendezvous $P^*(\text{lat}, \text{lon})$ between an outbound cruiser and an inbound delivery courier.
+            rendezvous P*(lat, lon) between an outbound cruiser and an inbound delivery courier.
           </p>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2 text-xs font-mono">

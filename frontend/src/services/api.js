@@ -580,6 +580,11 @@ const syncInventoryBatchesBulk = async (batches) => {
   return response.data;
 };
 
+const ingestOrderEvent = async (event) => {
+  const response = await apiClient.post('/api/v1/ingestion/orders', event);
+  return response.data;
+};
+
 const testStorefrontWebhook = async (data) => {
   const response = await apiClient.post('/api/v1/ingestion/storefront/webhook/test', data);
   return response.data;
@@ -1014,6 +1019,7 @@ export const api = {
   createBatch,
   deleteBatch,
   syncInventoryBatchesBulk,
+  ingestOrderEvent,
   testStorefrontWebhook,
   simulateDecay,
   scanQRCrate,

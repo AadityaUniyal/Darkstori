@@ -50,7 +50,9 @@ class StoreCreate(BaseModel):
     pincode: Optional[str]
     latitude: float
     longitude: float
-    city_tier: Optional[str]
+    city_tier: Optional[str] = None
+    storage_capacity_sqft: Optional[int] = None
+    daily_order_capacity: Optional[int] = None
     source: str = "manual"
 
 

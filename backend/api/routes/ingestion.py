@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.core.config import settings
 from backend.core.security import require_roles
 from backend.database.connection import get_db
 from backend.database.models.models import AuditLog, DarkStore, OrderEvent, ProductBatch, StockLedger, User
@@ -313,7 +314,7 @@ async def sync_inventory_batches_bulk(
 
 class WebhookTestIn(BaseModel):
     webhook_url: str = Field(min_length=8, description="Target storefront webhook URL")
-    hmac_secret: Optional[str] = Field(default=None, description="Secret key for signing HMAC-SHA256 headers")
+    hmac_secret: str = Field(min_length=32, description="Secret key for signing HMAC-SHA256 headers")
     event_type: str = Field(default="inventory.price_update")
     payload: dict[str, Any] = Field(default_factory=dict)
 
@@ -342,7 +343,7 @@ async def test_storefront_webhook(
     }
 
     raw_json = json.dumps(test_body, sort_keys=True)
-    secret = (item.hmac_secret or "darkstor_webhook_secret_key").encode("utf-8")
+    secret = item.hmac_secret.encode("utf-8")
     signature = hmac.new(secret, raw_json.encode("utf-8"), hashlib.sha256).hexdigest()
 
     headers = {
@@ -412,12 +413,18 @@ async def receive_inbound_storefront_webhook(
     db: AsyncSession = Depends(get_db),
     x_darkstor_signature: Optional[str] = Header(None, alias="X-Darkstor-Signature"),
     x_shopify_hmac_sha256: Optional[str] = Header(None, alias="X-Shopify-Hmac-SHA256"),
+    x_darkstor_organization: Optional[int] = Header(None, alias="X-Darkstor-Organization"),
 ):
     """
     Receives and cryptographically verifies live inbound webhook events from external ERP/Storefronts
     (Shopify, Unicommerce, Increff, custom POS). Validates HMAC-SHA256 signature against registered secrets,
     deduplicates idempotently, updates live order events/inventory records, and logs an immutable AuditLog entry.
     """
+    if len(settings.INBOUND_WEBHOOK_SECRET) < 32:
+        raise HTTPException(status_code=503, detail="Inbound webhook integration is not configured")
+    if not x_darkstor_organization or x_darkstor_organization <= 0:
+        raise HTTPException(status_code=400, detail="X-Darkstor-Organization is required")
+
     raw_body = await request.body()
     if not raw_body:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Empty webhook payload.")
@@ -429,35 +436,42 @@ async def receive_inbound_storefront_webhook(
 
     # 1. Signature Verification
     signature_header = x_darkstor_signature or x_shopify_hmac_sha256
-    secret_key = "darkstor_webhook_secret_key".encode("utf-8")
+    if not signature_header:
+        raise HTTPException(status_code=401, detail="Missing webhook signature")
+    secret_key = settings.INBOUND_WEBHOOK_SECRET.encode("utf-8")
     expected_hex = hmac.new(secret_key, raw_body, hashlib.sha256).hexdigest()
 
-    # Verify signature if provided (or strict check against expected header)
-    if signature_header:
-        clean_sig = signature_header.replace("sha256=", "").strip()
-        if not hmac.compare_digest(clean_sig, expected_hex):
-            # Also check base64 encoding (e.g. standard Shopify HMAC)
-            import base64
-            expected_b64 = base64.b64encode(hmac.new(secret_key, raw_body, hashlib.sha256).digest()).decode("utf-8")
-            if not hmac.compare_digest(clean_sig, expected_b64):
-                logger.warning("Inbound webhook signature verification failed.")
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Invalid HMAC signature. Webhook rejected for authenticity violation."
-                )
+    clean_sig = signature_header.replace("sha256=", "").strip()
+    if not hmac.compare_digest(clean_sig, expected_hex):
+        # Also check base64 encoding (e.g. standard Shopify HMAC)
+        import base64
+        expected_b64 = base64.b64encode(hmac.new(secret_key, raw_body, hashlib.sha256).digest()).decode("utf-8")
+        if not hmac.compare_digest(clean_sig, expected_b64):
+            logger.warning("Inbound webhook signature verification failed.")
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid webhook signature")
 
-    event_type = body_json.get("event") or body_json.get("topic") or "order.created"
+    raw_event_type = body_json.get("event") or body_json.get("topic") or "created"
+    event_type = str(raw_event_type).lower().split(".")[-1]
+    if event_type not in {"created", "packed", "dispatched", "delivered", "cancelled"}:
+        raise HTTPException(status_code=422, detail="Unsupported order event type")
     source = body_json.get("source") or "storefront_webhook"
     source_event_id = str(body_json.get("id") or body_json.get("order_id") or f"WH-{int(time.time()*1000)}")
 
     # 2. Extract Event Details
     order_data = body_json.get("data") or body_json
-    store_id = int(order_data.get("store_id") or 1)
-    customer_pincode = str(order_data.get("pincode") or order_data.get("shipping_pincode") or "560038")
-    total_amount = float(order_data.get("total_amount") or order_data.get("total_price") or 450.0)
+    if not order_data.get("store_id"):
+        raise HTTPException(status_code=422, detail="Webhook data must include store_id")
+    store_id = int(order_data["store_id"])
+    customer_pincode = order_data.get("pincode") or order_data.get("shipping_pincode")
+    total_amount = order_data.get("total_amount") or order_data.get("total_price")
+    store = await db.scalar(
+        select(DarkStore).where(DarkStore.id == store_id, DarkStore.organization_id == x_darkstor_organization)
+    )
+    if not store:
+        raise HTTPException(status_code=404, detail="Store not found in this workspace")
 
     # 3. Idempotent Deduplication Check
-    event_dedup_key = f"{source}:{source_event_id}"
+    event_dedup_key = f"{x_darkstor_organization}:{source}:{source_event_id}"
     if event_dedup_key in _PROCESSED_WEBHOOK_EVENTS:
         return {
             "status": "duplicate_ignored",
@@ -471,6 +485,7 @@ async def receive_inbound_storefront_webhook(
         if hasattr(db, "scalar"):
             existing_event = await db.scalar(
                 select(OrderEvent).where(
+                    OrderEvent.organization_id == x_darkstor_organization,
                     OrderEvent.source == source,
                     OrderEvent.source_event_id == source_event_id,
                 )
@@ -478,6 +493,7 @@ async def receive_inbound_storefront_webhook(
         elif hasattr(db, "execute"):
             res = await db.execute(
                 select(OrderEvent).where(
+                    OrderEvent.organization_id == x_darkstor_organization,
                     OrderEvent.source == source,
                     OrderEvent.source_event_id == source_event_id,
                 )
@@ -502,42 +518,37 @@ async def receive_inbound_storefront_webhook(
 
     # 4. Insert Ingested Order Record
     new_event = OrderEvent(
-        organization_id=1,
+        organization_id=x_darkstor_organization,
         store_id=store_id,
         source=source,
         source_event_id=source_event_id,
         event_type=event_type,
         occurred_at=datetime.now(timezone.utc),
-        order_value=total_amount,
+        order_value=float(total_amount) if total_amount is not None else None,
         pincode=customer_pincode,
         payload=body_json,
     )
-    if hasattr(db, "add"):
-        db.add(new_event)
+    db.add(new_event)
+    await db.flush()
 
     # 5. Commit Audit Log Entry
     audit = AuditLog(
-        organization_id=1,
+        organization_id=x_darkstor_organization,
         user_id=None,
         action="INBOUND_WEBHOOK_INGESTED",
         target_table="order_events",
-        target_id=source_event_id,
+        target_id=new_event.id,
         new_state={
             "source": source,
             "event_type": event_type,
             "store_id": store_id,
-            "order_value": total_amount,
+            "order_value": float(total_amount) if total_amount is not None else None,
             "pincode": customer_pincode
         },
         ip_address=request.client.host if request.client else "127.0.0.1"
     )
-    if hasattr(db, "add"):
-        db.add(audit)
-    if hasattr(db, "commit"):
-        try:
-            await db.commit()
-        except Exception:
-            pass
+    db.add(audit)
+    await db.commit()
 
     logger.info("Successfully processed inbound storefront webhook: %s (%s)", event_type, source_event_id)
 

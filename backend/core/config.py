@@ -63,7 +63,13 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     ENCRYPTION_KEY: str = ""
     SEED_DEMO_DATA: bool = False
-    ALLOW_DEMO_LOGIN: bool = True
+    # Used only by an explicitly configured upstream webhook integration.
+    # It intentionally has no development default.
+    INBOUND_WEBHOOK_SECRET: str = ""
+    # Sandbox identities are opt-in and are never enabled by default.  Keeping
+    # this false avoids manufacturing accounts and operational context in a
+    # deployed environment.
+    ALLOW_DEMO_LOGIN: bool = False
 
     # CORS (override via env var as JSON array or comma-separated)
     ALLOWED_ORIGINS: Union[List[str], str] = [
@@ -179,6 +185,8 @@ class Settings(BaseSettings):
             return self
         if not self.ENCRYPTION_KEY:
             raise ValueError("ENCRYPTION_KEY must be configured in production")
+        if len(self.INBOUND_WEBHOOK_SECRET) < 32:
+            raise ValueError("INBOUND_WEBHOOK_SECRET must be at least 32 characters in production")
         # In production, sanitize origins by removing wildcard and loopback entries
         if isinstance(self.ALLOWED_ORIGINS, list):
             self.ALLOWED_ORIGINS = [

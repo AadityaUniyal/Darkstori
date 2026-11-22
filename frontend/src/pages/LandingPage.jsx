@@ -285,8 +285,8 @@ export default function LandingPage() {
               The Intelligent Operating System for Quick-Commerce Dark Store Networks.
             </h2>
             <p className="text-white/60 text-base leading-relaxed">
-              DarkStori is not a simulation or a prototype. It is the comprehensive operational platform
-              powering high-throughput micro-fulfillment across four interconnected pillars.
+              DarkStori connects recorded operations data with decision workflows for dark-store teams.
+              Modules that need live provider telemetry remain clearly scoped as integration or scenario tools.
             </p>
           </div>
 

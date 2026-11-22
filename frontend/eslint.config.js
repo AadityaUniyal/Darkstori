@@ -30,6 +30,8 @@ export default [
         clearInterval: 'readonly',
         fetch: 'readonly',
         FormData: 'readonly',
+        FileReader: 'readonly',
+        URL: 'readonly',
         URLSearchParams: 'readonly',
         localStorage: 'readonly',
         sessionStorage: 'readonly',
@@ -40,6 +42,10 @@ export default [
         IntersectionObserver: 'readonly',
         CustomEvent: 'readonly',
         Blob: 'readonly',
+        crypto: 'readonly',
+        KeyboardEvent: 'readonly',
+        SpeechSynthesisUtterance: 'readonly',
+        TextDecoderStream: 'readonly',
         EventSource: 'readonly',
         ResizeObserver: 'readonly',
         WebSocket: 'readonly',
@@ -59,6 +65,8 @@ export default [
       'react-refresh/only-export-components': 'off',
       'no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
       'no-console': ['warn', { allow: ['warn', 'error'] }],
+      'no-empty': ['warn', { allowEmptyCatch: true }],
+      'react/no-unescaped-entities': 'warn',
     },
     settings: {
       react: {

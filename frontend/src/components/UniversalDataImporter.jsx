@@ -1,8 +1,8 @@
 import React, { useState, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
   UploadCloud, FileSpreadsheet, Download, CheckCircle2, AlertTriangle,
-  X, Loader2, ArrowRight, Database, Sparkles, Building2, Layers
+  X, Loader2, Database
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../services/api';
@@ -11,30 +11,14 @@ const SAMPLE_TEMPLATES = {
   inventory: {
     filename: "darkstor_inventory_template.csv",
     headers: "store_id,batch_code,product_name,category,quantity,base_price,current_price,expiry_time,freshness_score\n",
-    rows: [
-      "1,BAT-AMUL-01,Amul Taaza Toned Milk 500ml,Dairy,50,27.0,27.0,2026-11-08T18:00:00Z,0.95",
-      "1,BAT-BREAD-01,Modern White Bread 400g,Bakery,30,45.0,45.0,2026-11-10T12:00:00Z,0.90",
-      "1,BAT-ATTA-01,Aashirvaad Shudh Chakki Atta 5kg,Staples,25,235.0,235.0,2026-12-15T00:00:00Z,1.0",
-      "1,BAT-VEG-TOM,Fresh Hybrid Tomatoes 1kg,Produce,40,32.0,32.0,2026-11-11T00:00:00Z,0.85",
-      "1,BAT-EGGS-01,Farm Fresh Eggs 6pk,Dairy,35,54.0,54.0,2026-11-14T00:00:00Z,0.92",
-      "1,BAT-TEA-01,Brooke Bond Red Label Tea 250g,Beverages,20,130.0,130.0,2027-04-01T00:00:00Z,1.0"
-    ].join('\n')
+    // Headers only: a download must not invite accidental imports of demo
+    // inventory into a real tenant.
+    rows: ''
   },
-  catalog: {
-    filename: "darkstor_sku_catalog_template.csv",
-    headers: "sku_code,product_name,category,mrp,cost_price,storage_zone,ean_barcode,gst_pct\n",
-    rows: [
-      "SKU-MILK-500,Amul Taaza Toned Milk 500ml,Dairy,27.0,25.5,Chiller,8901262010054,0",
-      "SKU-BRD-400,Modern White Bread 400g,Bakery,45.0,38.0,Ambient,8901719102021,5",
-      "SKU-ATTA-5KG,Aashirvaad Shudh Chakki Atta 5kg,Staples,245.0,215.0,Ambient,8901030382218,5",
-      "SKU-OIL-1L,Fortune Sunlite Sunflower Oil 1L,Staples,145.0,128.0,Ambient,8906007281023,5",
-      "SKU-DHAN-100,Fresh Coriander (Dhaniya) 100g,Produce,10.0,6.0,Chiller,8904012019912,0"
-    ].join('\n')
-  }
 };
 
 export default function UniversalDataImporter({ isOpen, onClose, onSuccess }) {
-  const [importType, setImportType] = useState('inventory'); // 'inventory' | 'catalog'
+  const [importType] = useState('inventory');
   const [isDragging, setIsDragging] = useState(false);
   const [parsedRows, setParsedRows] = useState([]);
   const [validationErrors, setValidationErrors] = useState([]);
@@ -78,13 +62,15 @@ export default function UniversalDataImporter({ isOpen, onClose, onSuccess }) {
       });
 
       // Validations
-      if (importType === 'inventory') {
-        const qty = parseInt(row.quantity, 10);
-        const price = parseFloat(row.base_price);
-        if (isNaN(qty) || qty < 0) errors.push(`Row ${i}: Invalid quantity "${row.quantity}"`);
-        if (isNaN(price) || price <= 0) errors.push(`Row ${i}: Invalid price "${row.base_price}"`);
-        if (!row.product_name) errors.push(`Row ${i}: Missing product name`);
-      }
+      const qty = parseInt(row.quantity, 10);
+      const price = parseFloat(row.base_price);
+      const storeId = parseInt(row.store_id, 10);
+      if (!Number.isInteger(storeId) || storeId <= 0) errors.push(`Row ${i}: A valid store_id is required`);
+      if (!row.batch_code) errors.push(`Row ${i}: batch_code is required for safe re-imports`);
+      if (!row.expiry_time || Number.isNaN(Date.parse(row.expiry_time))) errors.push(`Row ${i}: A valid expiry_time is required`);
+      if (isNaN(qty) || qty < 0) errors.push(`Row ${i}: Invalid quantity "${row.quantity}"`);
+      if (isNaN(price) || price <= 0) errors.push(`Row ${i}: Invalid price "${row.base_price}"`);
+      if (!row.product_name) errors.push(`Row ${i}: Missing product name`);
 
       rows.push(row);
     }
@@ -116,26 +102,22 @@ export default function UniversalDataImporter({ isOpen, onClose, onSuccess }) {
 
     setIsSubmitting(true);
     try {
-      if (importType === 'inventory') {
-        const payload = parsedRows.map(r => ({
-          source: 'manual_csv_upload',
-          batch_code: r.batch_code || `CSV-${Date.now().toString().slice(-6)}`,
-          store_id: parseInt(r.store_id || 1, 10),
-          product_name: r.product_name,
-          category: r.category || 'General',
-          quantity: parseInt(r.quantity, 10),
-          base_price: parseFloat(r.base_price),
-          current_price: parseFloat(r.current_price || r.base_price),
-          expiry_time: r.expiry_time || new Date(Date.now() + 86400000 * 3).toISOString(),
-          freshness_score: parseFloat(r.freshness_score || 1.0),
-          decay_rate_per_hour: 0.02
-        }));
+      const payload = parsedRows.map(r => ({
+        source: 'manual_csv_upload',
+        batch_code: r.batch_code,
+        store_id: parseInt(r.store_id, 10),
+        product_name: r.product_name,
+        category: r.category || 'General',
+        quantity: parseInt(r.quantity, 10),
+        base_price: parseFloat(r.base_price),
+        current_price: parseFloat(r.current_price || r.base_price),
+        expiry_time: r.expiry_time,
+        freshness_score: Number.isNaN(parseFloat(r.freshness_score)) ? 1.0 : parseFloat(r.freshness_score),
+        decay_rate_per_hour: 0.02
+      }));
 
-        await api.syncInventoryBatchesBulk(payload);
-        toast.success(`Successfully imported ${payload.length} inventory batches!`);
-      } else {
-        toast.success(`Master Catalog updated with ${parsedRows.length} SKUs!`);
-      }
+      await api.syncInventoryBatchesBulk(payload);
+      toast.success(`Successfully imported ${payload.length} inventory batches.`);
 
       if (onSuccess) onSuccess();
       onClose();
@@ -175,37 +157,16 @@ export default function UniversalDataImporter({ isOpen, onClose, onSuccess }) {
 
         {/* Content Body */}
         <div className="p-5 overflow-y-auto space-y-5">
-          {/* Importer Type Picker */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => { setImportType('inventory'); setParsedRows([]); setValidationErrors([]); }}
-              className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
-                importType === 'inventory'
-                  ? 'bg-emerald-500 text-black shadow-lg shadow-emerald-500/20'
-                  : 'bg-white/5 text-slate-400 hover:bg-white/10'
-              }`}
-            >
-              <Database size={15} />
-              <span>Batch Stock Inventory (WMS)</span>
-            </button>
-            <button
-              onClick={() => { setImportType('catalog'); setParsedRows([]); setValidationErrors([]); }}
-              className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
-                importType === 'catalog'
-                  ? 'bg-emerald-500 text-black shadow-lg shadow-emerald-500/20'
-                  : 'bg-white/5 text-slate-400 hover:bg-white/10'
-              }`}
-            >
-              <Layers size={15} />
-              <span>Master SKU Catalog</span>
-            </button>
+          <div className="py-2.5 px-3 rounded-xl text-xs font-bold bg-emerald-500 text-black shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2">
+            <Database size={15} />
+            <span>Batch Stock Inventory (WMS / POS)</span>
           </div>
 
           {/* Template Download Prompt */}
           <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-between">
             <div>
               <div className="text-xs font-semibold text-white">Need the official format?</div>
-              <div className="text-[11px] text-slate-400">Download formatted CSV template pre-loaded with real Indian staples.</div>
+              <div className="text-[11px] text-slate-400">Download the required columns, then add records exported from your WMS or POS.</div>
             </div>
             <button
               onClick={handleDownloadTemplate}

@@ -206,66 +206,20 @@ class SelfHealingGridEngine:
                 "hubs_topology": hubs_topology
             }
 
-        # Case B: Baseline evaluation using modeled quick commerce topology
-        hubs = self.default_hubs
-        src = hubs["HUB-KOR"]
-        dst = hubs["HUB-IND"]
-        dist_km = round(self._haversine_km(src["lat"], src["lon"], dst["lat"], dst["lon"]), 2)
-        ev_transit_min = round((dist_km / 22.0) * 60.0 + 4.0, 1)
-        ev_cost = round(12.0 + (dist_km * 4.5), 2)
-
-        transfer_items = [
-            {"sku": "Amul Taaza Toned Milk 500ml", "transfer_units": 32, "unit_price": 27.0, "spoilage_prob": 0.72},
-            {"sku": "Modern White Bread 400g", "transfer_units": 18, "unit_price": 45.0, "spoilage_prob": 0.80},
-        ]
-
-        pair_spoilage_value = sum(i["transfer_units"] * i["unit_price"] * i["spoilage_prob"] for i in transfer_items)
-        pair_stockout_gmv = sum(i["transfer_units"] * i["unit_price"] for i in transfer_items)
-        net_roi = round(pair_spoilage_value + pair_stockout_gmv - ev_cost, 2)
-
-        transshipments.append({
-            "transfer_id": "TRANS-KOR-IND-01",
-            "source_hub": "HUB-KOR",
-            "source_hub_name": src["name"],
-            "target_hub": "HUB-IND",
-            "target_hub_name": dst["name"],
-            "distance_km": dist_km,
-            "transit_duration_min": ev_transit_min,
-            "vehicle_type": "Autonomous Electric Cargo Van #EV-4",
-            "items": transfer_items,
-            "spoilage_units_prevented": sum(i["transfer_units"] for i in transfer_items),
-            "stockout_gmv_saved_inr": round(pair_stockout_gmv, 2),
-            "spoilage_loss_saved_inr": round(pair_spoilage_value, 2),
-            "ev_logistics_cost_inr": ev_cost,
-            "net_economic_gain_inr": net_roi,
-            "status": "Ready for Autonomous Dispatch",
-            "urgency": "High"
-        })
-
-        total_spoilage_units_saved += 50
-        total_stockout_gmv_saved += pair_stockout_gmv
-        total_ev_cost += ev_cost
-
+        # Without recorded stores and batches, the engine must not manufacture a
+        # dispatch. Callers can present this as an integration requirement.
         return {
-            "active_hubs_count": len(hubs),
-            "mesh_health_index": 98.4,
-            "total_transshipments_queued": len(transshipments),
-            "total_spoilage_units_saved": total_spoilage_units_saved,
-            "total_stockout_gmv_saved_inr": round(total_stockout_gmv_saved, 2),
-            "total_ev_logistics_cost_inr": round(total_ev_cost, 2),
-            "net_grid_alpha_inr": round(total_stockout_gmv_saved + (total_spoilage_units_saved * 85.0) - total_ev_cost, 2),
-            "transshipments": transshipments,
-            "hubs_topology": [
-                {
-                    "hub_id": hid,
-                    "name": h["name"],
-                    "lat": h["lat"],
-                    "lon": h["lon"],
-                    "capacity_utilization": h["capacity_utilization"],
-                    "risk_state": "Imbalanced" if hid in ["HUB-KOR", "HUB-IND"] else "Optimal"
-                }
-                for hid, h in hubs.items()
-            ]
+            "active_hubs_count": 0,
+            "mesh_health_index": None,
+            "total_transshipments_queued": 0,
+            "total_spoilage_units_saved": 0,
+            "total_stockout_gmv_saved_inr": 0.0,
+            "total_ev_logistics_cost_inr": 0.0,
+            "net_grid_alpha_inr": 0.0,
+            "transshipments": [],
+            "hubs_topology": [],
+            "data_mode": "unavailable",
+            "note": "Connect at least two active stores and recorded inventory batches before evaluating transfers.",
         }
 
 

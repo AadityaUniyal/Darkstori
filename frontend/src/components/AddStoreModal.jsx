@@ -1,32 +1,26 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Building2, MapPin, X, Loader2, CheckCircle2, AlertCircle, Sparkles } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Building2, X, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import { api } from '../services/api';
 import { toast } from 'sonner';
-
-const CITY_COORDS = {
-  Bangalore: { lat: 12.9716, lng: 77.5946, pincode: '560001' },
-  Mumbai: { lat: 19.0760, lng: 72.8777, pincode: '400001' },
-  Delhi: { lat: 28.6139, lng: 77.2090, pincode: '110001' },
-  Hyderabad: { lat: 17.3850, lng: 78.4867, pincode: '500001' },
-  Pune: { lat: 18.5204, lng: 73.8567, pincode: '411001' },
-};
+import { useCity } from '../context/CityContext';
 
 export default function AddStoreModal({ isOpen, onClose, initialData = null }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const { selectedLocation } = useCity();
   const [createdStore, setCreatedStore] = useState(null);
 
   const [storeName, setStoreName] = useState('');
-  const [platform, setPlatform] = useState('DarkStor');
-  const [city, setCity] = useState('Bangalore');
-  const [pincode, setPincode] = useState('560001');
-  const [latitude, setLatitude] = useState(12.9716);
-  const [longitude, setLongitude] = useState(77.5946);
-  const [storageSqft, setStorageSqft] = useState(1500);
-  const [dailyCapacity, setDailyCapacity] = useState(600);
+  const [platform, setPlatform] = useState('Independent');
+  const [city, setCity] = useState('');
+  const [pincode, setPincode] = useState('');
+  const [latitude, setLatitude] = useState('');
+  const [longitude, setLongitude] = useState('');
+  const [storageSqft, setStorageSqft] = useState('');
+  const [dailyCapacity, setDailyCapacity] = useState('');
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -44,25 +38,20 @@ export default function AddStoreModal({ isOpen, onClose, initialData = null }) {
       setError(null);
     } else if (isOpen && !initialData) {
       setStoreName('');
+      setCity(selectedLocation?.city || '');
+      setPincode(selectedLocation?.pincode || '');
+      setLatitude(selectedLocation?.lat ?? '');
+      setLongitude(selectedLocation?.lng ?? '');
       setError(null);
     }
-  }, [isOpen, initialData]);
-
-  const handleCityChange = (newCity) => {
-    setCity(newCity);
-    if (CITY_COORDS[newCity]) {
-      setLatitude(CITY_COORDS[newCity].lat);
-      setLongitude(CITY_COORDS[newCity].lng);
-      setPincode(CITY_COORDS[newCity].pincode);
-    }
-  };
+  }, [isOpen, initialData, selectedLocation]);
 
   const createMutation = useMutation({
     mutationFn: async (payload) => {
       return await api.createStore(payload);
     },
     onSuccess: (data) => {
-      toast.success(`Dark Store "${data.store_name || storeName}" established in Neon DB!`);
+      toast.success(`Store "${data.store_name || storeName}" registered.`);
       queryClient.invalidateQueries({ queryKey: ['stores-list'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-metrics'] });
       queryClient.invalidateQueries({ queryKey: ['expansion-opportunities'] });
@@ -77,21 +66,25 @@ export default function AddStoreModal({ isOpen, onClose, initialData = null }) {
   const handleSubmit = (e) => {
     e.preventDefault();
     setError(null);
-    if (!storeName.trim()) {
-      setError('Store name is required.');
+    if (!storeName.trim() || !city.trim() || !/^\d{6}$/.test(pincode.trim())) {
+      setError('Store name, city, and a valid 6-digit PIN code are required.');
+      return;
+    }
+    if (!Number.isFinite(Number(latitude)) || !Number.isFinite(Number(longitude)) || Math.abs(Number(latitude)) > 90 || Math.abs(Number(longitude)) > 180) {
+      setError('Choose the store coordinates on the map or enter valid latitude and longitude.');
       return;
     }
 
     createMutation.mutate({
       store_name: storeName.trim(),
       platform,
-      city,
-      pincode,
+      city: city.trim(),
+      pincode: pincode.trim(),
       latitude: Number(latitude),
       longitude: Number(longitude),
-      city_tier: 'Tier-1',
-      storage_capacity_sqft: Number(storageSqft),
-      daily_order_capacity: Number(dailyCapacity),
+      city_tier: null,
+      storage_capacity_sqft: storageSqft === '' ? undefined : Number(storageSqft),
+      daily_order_capacity: dailyCapacity === '' ? undefined : Number(dailyCapacity),
     });
   };
 
@@ -139,7 +132,7 @@ export default function AddStoreModal({ isOpen, onClose, initialData = null }) {
             <div>
               <h3 className="text-xl font-bold text-white font-display">Dark Store Established!</h3>
               <p className="text-xs text-white/60 mt-1 max-w-sm mx-auto">
-                {createdStore.store_name || storeName} ({createdStore.city}) is now active in Neon DB with live 2.0 km 10-minute delivery halos.
+                {createdStore.store_name || storeName} ({createdStore.city}) has been registered. Configure delivery coverage from recorded operating data.
               </p>
             </div>
 
@@ -147,7 +140,6 @@ export default function AddStoreModal({ isOpen, onClose, initialData = null }) {
               <div className="flex justify-between"><span className="text-white/40">HUB ID</span><span className="text-amber-400">DS-HUB-#{createdStore.id}</span></div>
               <div className="flex justify-between"><span className="text-white/40">PINCODE</span><span className="text-white">{createdStore.pincode || pincode}</span></div>
               <div className="flex justify-between"><span className="text-white/40">DAILY CAPACITY</span><span className="text-emerald-400">{dailyCapacity} Orders/Day</span></div>
-              <div className="flex justify-between"><span className="text-white/40">CAPEX BENCHMARK</span><span className="text-white">₹21.5L (Payback 4.2 mo)</span></div>
             </div>
 
             <div className="space-y-2.5 pt-2">
@@ -212,18 +204,17 @@ export default function AddStoreModal({ isOpen, onClose, initialData = null }) {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-muted-foreground mb-1.5">Metro City</label>
-              <select
+              <label className="block text-xs font-semibold text-muted-foreground mb-1.5">City</label>
+              <input
                 value={city}
-                onChange={(e) => handleCityChange(e.target.value)}
+                onChange={(e) => setCity(e.target.value)}
+                placeholder="e.g. Indore"
                 className="w-full bg-[#0A0D14] border border-white/15 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-amber-400 text-xs"
-              >
-                <option value="Bangalore">Bangalore</option>
-                <option value="Mumbai">Mumbai</option>
-                <option value="Delhi">Delhi-NCR</option>
-                <option value="Hyderabad">Hyderabad</option>
-                <option value="Pune">Pune</option>
-              </select>
+                required
+              />
+              {selectedLocation && (
+                <p className="mt-1 text-[10px] text-emerald-400">Coordinates copied from the selected map point.</p>
+              )}
             </div>
           </div>
 
