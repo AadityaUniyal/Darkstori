@@ -79,7 +79,7 @@ async def list_forecast_neighborhoods(
 async def predict_demand(
     request: PredictionRequest,
     db: AsyncSession = Depends(get_db),
-    token_payload: Optional[dict] = Depends(verify_token_optional),
+    token_payload: dict = Depends(verify_token),
 ):
     """Predict demand for a pincode on a specific date with Redis caching of repeated calculations."""
     rain = getattr(request, "rain_mm", 0.0)
@@ -115,7 +115,7 @@ async def predict_demand(
 async def dispatch_batch_prediction_job(
     request: BatchForecastJobRequest,
     background_tasks: BackgroundTasks,
-    payload: Optional[dict] = Depends(verify_token_optional),
+    payload: dict = Depends(verify_token),
 ):
     """Dispatch an asynchronous background job for long-running batch demand predictions across multiple pincodes."""
     job_id = f"job-pred-{uuid.uuid4().hex[:12]}"

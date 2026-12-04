@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.logger import logger
-from backend.core.security import verify_token, verify_token_optional
+from backend.core.security import require_roles, verify_token, verify_token_optional
 from backend.database.connection import get_db
 from backend.database.models.models import AuditLog, DeliverySLAMetric, OrderEvent, OrderSynthetic, RiderSettlement
 
@@ -192,7 +192,7 @@ class BatchDispatchRequest(BaseModel):
 async def get_optimized_batch_dispatch(
     req: BatchDispatchRequest,
     db: AsyncSession = Depends(get_db),
-    payload: Optional[dict] = Depends(verify_token_optional),
+    payload: dict = Depends(verify_token),
 ):
     """
     Computes optimal multi-order rider batching for a dark store hub.
@@ -266,7 +266,7 @@ class ReassignOrderRequest(BaseModel):
 async def reassign_order(
     req: ReassignOrderRequest,
     db: AsyncSession = Depends(get_db),
-    payload: Optional[dict] = Depends(verify_token_optional),
+    payload: dict = Depends(verify_token),
 ):
     """Reassign an in-flight or batched order to another rider with immutable audit logging."""
     now = datetime.now(timezone.utc)
@@ -495,7 +495,7 @@ class RiderTelemetryPing(BaseModel):
 async def process_rider_telemetry_ping(
     ping: RiderTelemetryPing,
     db: AsyncSession = Depends(get_db),
-    payload: Optional[dict] = Depends(verify_token_optional),
+    payload: dict = Depends(verify_token),
 ):
     """
     Ingests live GPS coordinates from delivery rider mobile unit or simulation agent.
@@ -714,7 +714,7 @@ async def get_cod_vault_ledger(
 async def record_cod_vault_deposit(
     req: CodDepositIn,
     db: AsyncSession = Depends(get_db),
-    payload: Optional[dict] = Depends(verify_token_optional),
+    payload: dict = Depends(require_roles("admin", "store-gm", "store_gm", "gm", "fleet-commander", "fleet")),
 ):
     """
     Records a physical cash deposit into the dark store cash vault.

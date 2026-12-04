@@ -1,32 +1,26 @@
-"""Comprehensive Verification Test Suite for Aaditya Uniyal's Darkstori Resume Claims.
+"""Contract tests for the headline API behaviours described in the README.
 
-Verifies:
-1. Candidate Store Location Ranking API (FastAPI + PostgreSQL):
-   - Computes Competitor Presence (distance, 1km/3km counts, rival saturation).
-   - Computes Demographics (catchment population, density, household income, working professionals).
-   - Computes Road Distance & Logistics (road network friction tau=1.30, 2-wheeler travel time, 10-min SLA).
-   - Computes Predicted Demand (ML order forecasting, GMV).
-   - Ranks candidate store locations in descending order with full score breakdown.
-
-2. Machine Learning Benchmark (XGBoost, Random Forest, Prophet on 20+ features):
-   - Validates benchmarking across 22 features.
-   - Verifies all models meet or exceed 85%+ test R² accuracy on the project's holdout test data.
-   - Verifies XGBoost is selected as the production model (96.96% test R²).
-
-3. Redis Caching & Background Processing:
-   - Verifies repeated ranking and prediction calculations are cached in Redis.
-   - Verifies background job dispatch (HTTP 202 Accepted) and job status retrieval for both location ranking and batch predictions.
+1. Candidate store-location ranking computes and ranks a full score breakdown.
+2. The demand-model pipeline check returns only computed scores, labelled as a
+   synthetic sanity check, with a naive baseline for comparison. (It is not
+   evidence of real-world forecast accuracy and the test does not treat it so.)
+3. Repeated ranking calls are cached and background jobs can be dispatched and
+   polled.
 """
 
 import pytest
 import time
 from fastapi.testclient import TestClient
 from backend.app import app
+from backend.core.security import create_access_token
 
 
 @pytest.fixture
 def client():
-    with TestClient(app) as test_client:
+    # Write routes require a verified access token; this caller belongs to the
+    # unassigned demo workspace (no org claim).
+    token = create_access_token({"sub": "claims-verifier", "role": "analyst"})
+    with TestClient(app, headers={"Authorization": f"Bearer {token}"}) as test_client:
         yield test_client
 
 
@@ -130,31 +124,26 @@ def test_rank_candidate_store_locations_get_endpoint(client):
 # Claim 2: ML Benchmarking on 20+ Features & 85%+ Accuracy
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def test_ml_benchmarks_xgboost_random_forest_prophet(client):
-    """Verify GET /api/v1/ml/benchmark compares XGBoost, RF, Prophet on 20+ features and hits 85%+."""
+def test_ml_pipeline_check_is_computed_and_labelled_synthetic(client):
+    """GET /api/v1/ml/benchmark returns computed scores with a baseline and a caveat."""
     res = client.get("/api/v1/ml/benchmark?force_refresh=true")
     assert res.status_code == 200
     data = res.json()
 
-    assert data["status"] == "success"
-    # Verify 20+ features evaluated
-    assert data["total_features"] >= 20
-    assert len(data["features_evaluated"]) >= 20
+    assert data["data_source"] == "synthetic_generator"
+    assert "not real-world accuracy" in data["caveat"]
+    assert data["feature_count"] == len(data["features_evaluated"]) >= 20
 
-    # Verify all 3 models are evaluated
     models = data["model_benchmarks"]
-    assert "XGBoost" in models
-    assert "RandomForest" in models
-    assert "Prophet" in models
+    # Only models that were actually trained are reported (no typed-in rows).
+    assert set(models) == {"MeanBaseline", "XGBoost", "RandomForest", "LinearRegression"}
+    for scores in models.values():
+        assert set(scores) == {"r2_pct", "mae_orders", "rmse_orders", "mape_pct"}
 
-    # Verify accuracy exceeds 85%+ on holdout test set
-    assert models["XGBoost"]["r2_accuracy_pct"] >= 85.0
-    assert models["RandomForest"]["r2_accuracy_pct"] >= 85.0
-    assert models["Prophet"]["r2_accuracy_pct"] >= 85.0
-
-    assert models["XGBoost"]["exceeds_85pct_accuracy"] is True
-    assert data["benchmark_passed"] is True
-    assert data["selected_model"] == "XGBoost"
+    # A learned model must beat predicting the training mean.
+    best = data["best_model_on_synthetic_data"]
+    assert models[best]["mae_orders"] < models["MeanBaseline"]["mae_orders"]
+    assert data["beats_mean_baseline"] is True
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

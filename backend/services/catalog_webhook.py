@@ -1,112 +1,98 @@
-"""Outbound catalog and OMS price update webhook dispatcher.
+"""Outbound catalog price events: payload shape, signing and HTTP delivery.
 
-Dispatches authenticated, signed price-change events to the retailer's
-e-commerce platform, WMS, or OMS when an operator approves a decision.
+Nothing here is called from a request handler. The decision loop writes the
+event to the transactional outbox (``backend.services.outbox``) in the same
+database transaction as the price change, and the outbox worker delivers it
+with :func:`build_http_sender`. This keeps the local price and the external
+catalog from disagreeing when either side fails.
+
+Signature scheme (receivers should verify it and de-duplicate on event id):
+
+    X-Darkstor-Event-Id:   <uuid>
+    X-Darkstor-Timestamp:  <unix seconds>
+    X-Darkstor-Signature:  t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>." + body)>
+
+Signing the timestamp lets a receiver reject replays outside a short window.
 """
 
-import hmac
 import hashlib
+import hmac
 import json
-import logging
-from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+import time
+from typing import Awaitable, Callable, Optional, Tuple
+
 import httpx
 
 from backend.core.config import settings
 
-logger = logging.getLogger("darkstore_api")
+PRICE_MARKDOWN_EVENT = "catalog.price_markdown.applied"
+# 4xx responses mean the receiver rejected the event itself; retrying cannot
+# help, except for these "try again later" codes.
+RETRYABLE_4XX = {408, 425, 429}
+
+SendResult = Tuple[bool, Optional[int], Optional[str], bool]
+Sender = Callable[[object], Awaitable[SendResult]]
 
 
-def sign_payload(payload_bytes: bytes, secret: str) -> str:
-    """Generate HMAC-SHA256 signature for outbound webhooks."""
-    return hmac.new(secret.encode("utf-8"), payload_bytes, hashlib.sha256).hexdigest()
-
-
-async def dispatch_catalog_price_update(
-    organization_id: int,
-    store_id: int,
-    store_code: Optional[str],
-    batch_id: int,
-    batch_code: Optional[str],
-    product_name: str,
-    old_price: float,
-    new_price: float,
-    discount_pct: float,
-    webhook_url: Optional[str] = None,
-    timeout_seconds: float = 5.0,
-) -> Dict[str, Any]:
-    """Emit an outbound webhook to notify the operator's catalog/OMS of an approved markdown.
-
-    If no webhook_url is configured, records a queued event in local-audit mode.
-    """
-    now = datetime.now(timezone.utc)
-    event_payload = {
-        "event_id": f"evt-price-{batch_id}-{int(now.timestamp())}",
-        "event_type": "CATALOG_PRICE_MARKDOWN_APPLIED",
-        "organization_id": organization_id,
-        "store_id": store_id,
-        "store_code": store_code or f"STORE-{store_id}",
-        "batch_id": batch_id,
-        "batch_code": batch_code or f"BATCH-{batch_id}",
-        "product_name": product_name,
+def build_price_markdown_payload(*, store, batch, decision_id: int, old_price: float,
+                                 new_price: float, discount_rate: float) -> dict:
+    return {
+        "event_type": PRICE_MARKDOWN_EVENT,
+        "organization_id": store.organization_id,
+        "store_id": store.id,
+        "store_code": getattr(store, "store_code", None),
+        "batch_id": batch.id,
+        "batch_code": getattr(batch, "qr_code_hash", None),
+        "product_name": batch.product_name,
+        "decision_id": decision_id,
         "pricing": {
-            "previous_price": round(old_price, 2),
-            "new_price": round(new_price, 2),
-            "discount_pct": round(discount_pct, 1),
+            "previous_price": round(float(old_price), 2),
+            "new_price": round(float(new_price), 2),
+            "discount_pct": round(float(discount_rate) * 100, 1),
             "currency": "INR",
         },
-        "timestamp": now.isoformat(),
-        "source": "Darkstor Autonomous Decision Engine",
     }
 
-    url = webhook_url or getattr(settings, "CATALOG_WEBHOOK_URL", None)
 
-    if not url:
-        logger.info(
-            f"Catalog price update queued locally for batch {batch_id} ({product_name}: INR {old_price} -> INR {new_price}). "
-            "No outbound webhook URL configured."
-        )
-        return {
-            "status": "queued_local",
-            "event_id": event_payload["event_id"],
-            "dispatched": False,
-            "url": None,
-            "timestamp": now.isoformat(),
+def canonical_body(payload: dict) -> bytes:
+    return json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+
+
+def sign(body: bytes, timestamp: str, secret: str) -> str:
+    digest = hmac.new(secret.encode("utf-8"), timestamp.encode("ascii") + b"." + body, hashlib.sha256)
+    return f"t={timestamp},v1={digest.hexdigest()}"
+
+
+def delivery_configured() -> bool:
+    return bool(settings.CATALOG_WEBHOOK_URL and len(settings.CATALOG_WEBHOOK_SECRET) >= 32)
+
+
+def build_http_sender(url: str, secret: str, timeout_seconds: float = 5.0,
+                      client: Optional[httpx.AsyncClient] = None) -> Sender:
+    """Return ``send(event) -> (ok, http_status, error, retryable)``."""
+
+    async def send(event) -> SendResult:
+        body = canonical_body(event.payload)
+        timestamp = str(int(time.time()))
+        headers = {
+            "Content-Type": "application/json",
+            "User-Agent": "Darkstor-Outbox/1.0",
+            "X-Darkstor-Event-Id": event.event_id,
+            "X-Darkstor-Event-Type": event.event_type,
+            "X-Darkstor-Timestamp": timestamp,
+            "X-Darkstor-Signature": sign(body, timestamp, secret),
         }
+        try:
+            if client is not None:
+                resp = await client.post(url, content=body, headers=headers)
+            else:
+                async with httpx.AsyncClient(timeout=timeout_seconds) as owned:
+                    resp = await owned.post(url, content=body, headers=headers)
+        except httpx.HTTPError as exc:
+            return False, None, f"{type(exc).__name__}: {exc}"[:500], True
+        if 200 <= resp.status_code < 300:
+            return True, resp.status_code, None, False
+        retryable = resp.status_code >= 500 or resp.status_code in RETRYABLE_4XX
+        return False, resp.status_code, f"HTTP {resp.status_code}", retryable
 
-    raw_body = json.dumps(event_payload).encode("utf-8")
-    secret = getattr(settings, "WEBHOOK_SIGNING_SECRET", settings.JWT_SECRET_KEY)
-    signature = sign_payload(raw_body, secret)
-
-    headers = {
-        "Content-Type": "application/json",
-        "X-Darkstor-Timestamp": now.isoformat(),
-        "X-Darkstor-Signature": signature,
-        "User-Agent": "Darkstor-Webhook-Dispatcher/3.0",
-    }
-
-    try:
-        async with httpx.AsyncClient(timeout=timeout_seconds) as client:
-            resp = await client.post(url, content=raw_body, headers=headers)
-            is_success = 200 <= resp.status_code < 300
-            logger.info(
-                f"Dispatched price update to {url} (HTTP {resp.status_code}) for batch {batch_id}"
-            )
-            return {
-                "status": "delivered" if is_success else "rejected",
-                "http_status": resp.status_code,
-                "event_id": event_payload["event_id"],
-                "dispatched": is_success,
-                "url": url,
-                "timestamp": now.isoformat(),
-            }
-    except Exception as exc:
-        logger.warning(f"Failed to deliver catalog price webhook to {url}: {exc}")
-        return {
-            "status": "failed_connection",
-            "error": str(exc),
-            "event_id": event_payload["event_id"],
-            "dispatched": False,
-            "url": url,
-            "timestamp": now.isoformat(),
-        }
+    return send

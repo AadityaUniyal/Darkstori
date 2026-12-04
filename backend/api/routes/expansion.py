@@ -181,7 +181,7 @@ async def simulate_opportunity(
     store_size_sqft: int = Query(1500),
     routing_mins: float = Query(15),
     db: AsyncSession = Depends(get_db),
-    payload: Optional[dict] = Depends(verify_token_optional),
+    payload: dict = Depends(verify_token),
 ):
     nb = await db.scalar(select(Neighborhood).where(Neighborhood.neighborhood_id == neighborhood_id))
     if not nb:
@@ -314,7 +314,7 @@ class CommitCandidateRequest(BaseModel):
 async def commit_candidate_site(
     req: CommitCandidateRequest,
     db: AsyncSession = Depends(get_db),
-    payload: Optional[dict] = Depends(verify_token_optional),
+    payload: dict = Depends(require_roles("admin", "director", "regional_head")),
 ):
     """Commit a chosen candidate site to the permanent expansion ledger."""
     nb = (await db.execute(

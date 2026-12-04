@@ -59,7 +59,7 @@ class TransshipmentExecuteRequest(BaseModel):
 async def optimize_darkstore_slotting(
     req: SlottingOptimizeRequest = SlottingOptimizeRequest(),
     db: AsyncSession = Depends(get_db),
-    payload: Optional[dict] = Depends(verify_token_optional),
+    payload: dict = Depends(verify_token),
 ):
     """
     Computes thermodynamic affinity re-slotting using simulated annealing & spectral distance minimization.
@@ -102,7 +102,7 @@ async def optimize_darkstore_slotting(
 async def apply_and_persist_slotting(
     req: ApplySlottingRequest,
     db: AsyncSession = Depends(get_db),
-    payload: Optional[dict] = Depends(verify_token_optional),
+    payload: dict = Depends(require_roles("admin", "regional_head", "store-gm", "store_gm", "gm")),
 ):
     """
     Persists thermodynamic shelf slotting optimization to the live database (StoreLayout & AuditLog).
@@ -146,7 +146,7 @@ async def apply_and_persist_slotting(
 
 
 @router.post("/swarm-intercept")
-async def compute_swarm_intercept(req: SwarmInterceptRequest, payload: Optional[dict] = Depends(verify_token_optional)):
+async def compute_swarm_intercept(req: SwarmInterceptRequest, payload: dict = Depends(verify_token)):
     """
     Computes dynamic en-route parcel handoffs between two couriers to defend SLA under traffic friction.
     """

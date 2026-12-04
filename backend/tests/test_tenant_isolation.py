@@ -177,8 +177,8 @@ async def test_cross_tenant_isolation_and_negative_permissions():
 
 
 @pytest.mark.asyncio
-async def test_decision_loop_backtest_and_catalog_webhook():
-    """Verify decision loop policy backtesting endpoint and catalog webhook dispatch."""
+async def test_decision_loop_policy_simulation_is_labelled():
+    """The policy comparison is a labelled simulation, not a measured uplift."""
     token = create_access_token({
         "sub": "test_operator",
         "email": "op@darkstor.io",
@@ -190,16 +190,12 @@ async def test_decision_loop_backtest_and_catalog_webhook():
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        # Run empirical policy comparison against simple baselines
-        res_backtest = await client.get("/api/v1/decision-loop/backtest?sample_size=15", headers=headers)
-        assert res_backtest.status_code == 200
-        data = res_backtest.json()
-        assert data["batch_count"] == 15
-        assert "policies" in data
-        assert "fifo_status_quo" in data["policies"]
-        assert "darkstor_dynamic" in data["policies"]
-        assert "measured_uplift" in data
-        assert data["measured_uplift"]["waste_reduction_pct"] > 0
+        res = await client.get("/api/v1/decision-loop/policy-simulation?runs=100&shelf_life_hours=24", headers=headers)
+        assert res.status_code == 200
+        data = res.json()
+        assert data["data_source"] == "simulation"
+        assert "sigmoid_rule" in data["policies"] and "dp_optimal" in data["policies"]
+        assert "measured_uplift" not in data
 
 
 @pytest.mark.asyncio

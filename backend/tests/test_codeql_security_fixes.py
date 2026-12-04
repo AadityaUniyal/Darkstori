@@ -38,6 +38,7 @@ def test_storefront_webhook_rejects_ssrf(auth_headers):
         "/api/v1/ingestion/storefront/webhook/test",
         json={
             "webhook_url": "http://169.254.169.254/latest/meta-data",
+            "hmac_secret": "s" * 32,
             "event_type": "inventory.price_update",
             "payload": {}
         },
@@ -48,13 +49,24 @@ def test_storefront_webhook_rejects_ssrf(auth_headers):
     error_msg = res_data.get("error") or res_data.get("detail") or ""
     assert "Invalid webhook target URL" in error_msg
 
-def test_storefront_webhook_exception_detail_is_sanitized(auth_headers):
+def test_storefront_webhook_exception_detail_is_sanitized(auth_headers, monkeypatch):
+    import httpx
+    from backend.api.routes import ingestion
+
+    # No real network: the target passes the SSRF check and the connection
+    # fails with an internal error message that must not reach the client.
+    monkeypatch.setattr(ingestion, "_is_safe_webhook_url", lambda url: True)
+
+    async def refuse(self, request):
+        raise httpx.ConnectError("[Errno 111] Connection refused by 10.0.0.7 Traceback Exception")
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", refuse)
     client = TestClient(app)
-    # Using a non-routable public domain to trigger unreachable without exposing internal str(err)
     response = client.post(
         "/api/v1/ingestion/storefront/webhook/test",
         json={
-            "webhook_url": "https://nonexistent-darkstori-endpoint-998877.com/webhook",
+            "webhook_url": "https://storefront.example.com/webhook",
+            "hmac_secret": "s" * 32,
             "event_type": "inventory.price_update",
             "payload": {}
         },

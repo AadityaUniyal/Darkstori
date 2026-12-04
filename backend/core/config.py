@@ -66,6 +66,10 @@ class Settings(BaseSettings):
     # Used only by an explicitly configured upstream webhook integration.
     # It intentionally has no development default.
     INBOUND_WEBHOOK_SECRET: str = ""
+    # Outbound catalog price events (transactional outbox). Delivery is off
+    # until both are set; events stay "pending" and visible until then.
+    CATALOG_WEBHOOK_URL: str = ""
+    CATALOG_WEBHOOK_SECRET: str = ""
     # Sandbox identities are opt-in and are never enabled by default.  Keeping
     # this false avoids manufacturing accounts and operational context in a
     # deployed environment.

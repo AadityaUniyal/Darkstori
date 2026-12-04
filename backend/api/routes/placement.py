@@ -317,7 +317,7 @@ async def get_top_placement_opps(
 async def rank_candidate_store_locations(
     request: CandidateRankingRequest,
     db: AsyncSession = Depends(get_db),
-    payload: Optional[dict] = Depends(verify_token_optional),
+    payload: dict = Depends(verify_token),
 ):
     """Rank candidate store locations for delivery companies using 4 analytical pillars.
     
@@ -357,7 +357,7 @@ async def get_ranked_candidate_locations(
 async def dispatch_candidate_ranking_job(
     request: CandidateRankingRequest,
     background_tasks: BackgroundTasks,
-    payload: Optional[dict] = Depends(verify_token_optional),
+    payload: dict = Depends(verify_token),
 ):
     """Dispatch an asynchronous background job for long-running location ranking calculations."""
     job_id = f"job-rank-{uuid.uuid4().hex[:12]}"

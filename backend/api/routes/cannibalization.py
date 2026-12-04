@@ -122,7 +122,7 @@ def _huff_attractiveness(sqft: int, distance_km: float, beta: float = 2.0) -> fl
 async def analyze_cannibalization(
     req: CannibalizationRequest,
     db: AsyncSession = Depends(get_db),
-    payload: Optional[dict] = Depends(verify_token_optional),
+    payload: dict = Depends(verify_token),
 ):
     """Run Huff's Gravity Model cannibalization analysis.
 

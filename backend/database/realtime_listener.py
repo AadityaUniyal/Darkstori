@@ -26,7 +26,11 @@ async def start_realtime_listener(sio):
                 try:
                     event_data = json.loads(payload)
                     logger.debug(f"Received real-time event: {event_data}")
-                    await sio.emit("db_event", event_data)
+                    # Route to the owning organization's room; events without
+                    # an owner belong to the unassigned demo workspace.
+                    from backend.core.realtime import emit_to_tenant
+                    org_id = event_data.get("organization_id") if isinstance(event_data, dict) else None
+                    await emit_to_tenant(sio, "db_event", event_data, org_id)
                 except Exception as e:
                     logger.error(f"Error handling notification payload: {e}")
 
@@ -75,12 +79,14 @@ async def start_sqlite_polling_listener(sio, poll_interval=5):
                 )
                 row = result.first()
                 if row and row[0] > 0:
-                    await sio.emit('db_event', {
+                    from backend.core.realtime import emit_to_tenant
+                    # orders_synthetic rows are demo data: demo workspace only.
+                    await emit_to_tenant(sio, 'db_event', {
                         'table': 'orders_synthetic',
                         'operation': 'INSERT',
                         'data': {'message': f'{row[0]} new order(s) detected'},
                         'type': 'success'
-                    })
+                    }, None)
         except asyncio.CancelledError:
             logger.info("SQLite polling listener cancelled")
             break

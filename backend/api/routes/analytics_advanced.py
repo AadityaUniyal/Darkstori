@@ -350,7 +350,7 @@ async def get_competitor_pricing(
 async def export_neighborhoods_csv(
     city: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db),
-    payload: Optional[dict] = Depends(verify_token_optional),
+    payload: dict = Depends(verify_token),
 ):
     """Export neighborhood intelligence data to CSV."""
     query = select(Neighborhood)

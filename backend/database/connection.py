@@ -3,8 +3,9 @@ import os
 from urllib.parse import urlparse, urlunparse
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool, StaticPool
-from sqlalchemy import text
-from sqlalchemy.orm import with_loader_criteria
+from sqlalchemy import select, text
+from sqlalchemy import event
+from sqlalchemy.orm import Session, with_loader_criteria
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.compiler import compiles
 
@@ -64,13 +65,34 @@ connect_args = {"ssl": True} if "neon.tech" in (settings.DATABASE_URL or "") els
 is_sqlite = DATABASE_URL.startswith("sqlite")
 is_serverless = bool(os.environ.get("VERCEL") or os.environ.get("AWS_LAMBDA_FUNCTION_NAME"))
 
-if is_sqlite:
+if is_sqlite and ":memory:" in DATABASE_URL:
+    # One shared connection is the only way to keep an in-memory database
+    # alive across sessions; it is safe only for tests.
     engine = create_async_engine(
         DATABASE_URL,
         echo=settings.DEBUG,
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
+elif is_sqlite:
+    # File-backed SQLite (local development, demos): one connection per
+    # session. StaticPool here made concurrent requests share one connection,
+    # so one request's COMMIT failed on another's open statement (found by
+    # loadtest/run_load.py: 78-88 % errors at 16-64 concurrent writers).
+    engine = create_async_engine(
+        DATABASE_URL,
+        echo=settings.DEBUG,
+        connect_args={"check_same_thread": False, "timeout": 30},
+        poolclass=NullPool,
+    )
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _sqlite_pragmas(dbapi_connection, _record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA journal_mode=WAL")  # readers do not block the writer
+        cursor.execute("PRAGMA busy_timeout=30000")  # writers queue instead of failing
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 elif is_serverless:
     engine = create_async_engine(
         DATABASE_URL,
@@ -145,30 +167,70 @@ class TenantScopedSession(AsyncSession):
             kwargs["bind_arguments"] = bind_arguments
         return await super().execute(statement, **kwargs)
 
-    async def flush(self, objects=None):
-        """Stamp new tenant-owned rows and reject cross-tenant ownership writes."""
-        from backend.core.tenant import get_current_tenant_id
-        from backend.database.models.models import Base
 
-        tenant_id = get_current_tenant_id()
+class TenantSyncSession(Session):
+    """Sync session behind every TenantScopedSession.
+
+    Write-side tenant rules live in a ``before_flush`` listener on this class
+    rather than in an ``AsyncSession.flush`` override: ``await db.commit()`` and
+    autoflush both flush through the sync session and never call the async
+    override, so rules placed there silently did not run for most routes.
+    """
+
+
+@event.listens_for(TenantSyncSession, "before_flush")
+def _enforce_tenant_ownership(session, flush_context, instances):
+    """Stamp tenant ownership and keep store-owned rows consistent with their store.
+
+    * Inside a request, new rows are stamped with the caller's organization and
+      a row claiming another organization is rejected.
+    * Any row with a ``store_id`` must belong to its store's organization. With
+      no tenant (seeds, scripts, background jobs) the organization is derived
+      from the store, so such rows never end up ownerless and invisible.
+    """
+    from backend.core.tenant import get_current_tenant_id
+    from backend.database.models.models import Base, DarkStore
+
+    tenant_id = get_current_tenant_id()
+    expected_org = tenant_id or None  # tenant 0 (demo workspace) owns NULL rows
+    mappers = {mapper.class_: mapper for mapper in Base.registry.mappers}
+    store_orgs = {}
+
+    for instance in list(session.new) + list(session.dirty):
+        mapper = mappers.get(type(instance))
+        if mapper is None or "organization_id" not in mapper.columns:
+            continue
+
         if tenant_id is not None:
-            mapper_by_class = {mapper.class_: mapper for mapper in Base.registry.mappers}
-            for instance in list(self.new) + list(self.dirty):
-                mapper = mapper_by_class.get(type(instance))
-                if mapper is None or "organization_id" not in mapper.columns:
-                    continue
-                existing_org = getattr(instance, "organization_id", None)
-                expected_org = tenant_id if tenant_id > 0 else None
-                if existing_org is not None and existing_org != expected_org:
-                    raise PermissionError("Cannot create a record for a different organization")
-                if instance in self.new:
-                    instance.organization_id = expected_org
-        await super().flush(objects=objects)
+            existing_org = getattr(instance, "organization_id", None)
+            if existing_org is not None and existing_org != expected_org:
+                raise PermissionError("Cannot create a record for a different organization")
+            if instance in session.new:
+                instance.organization_id = expected_org
+
+        store_id = getattr(instance, "store_id", None) if "store_id" in mapper.columns else None
+        if isinstance(instance, DarkStore) or store_id is None:
+            continue
+        if store_id not in store_orgs:
+            # Plain sync execute bypasses the async tenant filter on purpose:
+            # ownership is checked against the store's true owner.
+            with session.no_autoflush:
+                store_orgs[store_id] = session.execute(
+                    select(DarkStore.organization_id).where(DarkStore.id == store_id)
+                ).scalar_one_or_none()
+        store_org = store_orgs[store_id]
+        if tenant_id is None and instance.organization_id is None:
+            instance.organization_id = store_org
+        elif instance.organization_id != store_org:
+            raise PermissionError("Record organization does not match its store's organization")
 
 
 # Session factory
 AsyncSessionLocal = async_sessionmaker(
-    engine, class_=TenantScopedSession, expire_on_commit=False
+    engine,
+    class_=TenantScopedSession,
+    sync_session_class=TenantSyncSession,
+    expire_on_commit=False,
 )
 
 async def init_db():
@@ -195,10 +257,10 @@ async def init_db():
                         text("SELECT 1 FROM information_schema.tables WHERE table_name = 'alembic_version'")
                     )
                     if not has_alembic:
-                        logger.warning("alembic_version table not found; creating and stamping current head...")
-                        await conn.execute(text("CREATE TABLE IF NOT EXISTS alembic_version (version_num VARCHAR(32) PRIMARY KEY)"))
-                        for head in expected_heads:
-                            await conn.execute(text("INSERT INTO alembic_version (version_num) VALUES (:v) ON CONFLICT DO NOTHING"), {"v": head})
+                        # Never stamp an unmigrated database as "at head": that
+                        # marks every migration as applied without running it,
+                        # so missing tables/columns only surface as runtime errors.
+                        raise RuntimeError("alembic_version table not found")
 
                 rows = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalars().all()
         except Exception as exc:

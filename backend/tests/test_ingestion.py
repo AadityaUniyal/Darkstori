@@ -80,7 +80,7 @@ async def test_order_and_batch_ingestion_end_to_end():
 
         # 2. Test idempotency replay
         res_dup = await client.post("/api/v1/ingestion/orders", json=order_payload, headers=headers)
-        assert res_dup.status_code == 201
+        assert res_dup.status_code == 200  # replay creates nothing, so not 201
         dup_data = res_dup.json()
         assert dup_data["status"] == "duplicate"
         assert dup_data["id"] == order_data["id"]

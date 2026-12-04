@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, Response
 from sqlalchemy import select
 
 from backend.api.routes.analytics_heatmap import get_order_trends
@@ -41,11 +41,12 @@ async def test_order_event_ingestion_is_idempotent_and_tenant_scoped():
             pincode="411001",
         )
         payload = {"role": "admin", "organization_id": organization.id}
-        first = await ingest_order_event(event, db, payload)
-        duplicate = await ingest_order_event(event, db, payload)
+        first_response, duplicate_response = Response(status_code=201), Response(status_code=201)
+        first = await ingest_order_event(event, first_response, db, payload)
+        duplicate = await ingest_order_event(event, duplicate_response, db, payload)
 
-        assert first["status"] == "accepted"
-        assert duplicate["status"] == "duplicate"
+        assert first["status"] == "accepted" and first_response.status_code == 201
+        assert duplicate["status"] == "duplicate" and duplicate_response.status_code == 200
         rows = (await db.execute(select(OrderEvent).where(OrderEvent.store_id == store.id))).scalars().all()
         assert len(rows) == 1
         assert rows[0].organization_id == organization.id
@@ -56,5 +57,5 @@ async def test_order_event_ingestion_is_idempotent_and_tenant_scoped():
         assert trends["trends"][0]["total_revenue"] == 399.0
 
         with pytest.raises(HTTPException) as exc:
-            await ingest_order_event(event, db, {"role": "admin", "organization_id": organization.id + 999})
+            await ingest_order_event(event, Response(), db, {"role": "admin", "organization_id": organization.id + 999})
         assert exc.value.status_code == 404

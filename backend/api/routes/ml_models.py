@@ -1,9 +1,10 @@
 """API routes for ML Model Registry and training pipeline orchestration."""
 
 import logging
+import asyncio
 import json
 from typing import List, Dict, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, BackgroundTasks, status, Request, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -60,15 +61,17 @@ def run_training_job():
 
 @router.get("/benchmark")
 async def get_ml_benchmark(
-    force_refresh: bool = Query(False, description="Force re-run of 50-scenario ML benchmark"),
+    force_refresh: bool = Query(False, description="Re-run the synthetic sanity check"),
     payload: Optional[dict] = Depends(verify_token_optional),
 ):
-    """Benchmark XGBoost, Random Forest, and Prophet machine learning models on 20+ features.
-    
-    Validates that the selected demand-forecasting model reaches 85%+ accuracy (R²)
-    across 50 holdout test scenarios. Results cached in Redis for fast recruiter access.
+    """Synthetic pipeline sanity check for the demand-model training code.
+
+    Train and holdout rows come from the same hand-written generator, so the
+    scores only show the pipeline can recover a known formula; they are not
+    real-world forecast accuracy. Every number returned is computed on this
+    request (or cached from one); nothing is a hardcoded fallback.
     """
-    cache_key = "api_cache:ml:benchmark"
+    cache_key = "api_cache:ml:benchmark:v2"
     if not force_refresh:
         try:
             cached_data = await redis_cache.get(cache_key)
@@ -81,71 +84,28 @@ async def get_ml_benchmark(
 
     try:
         from backend.ml.dry_run_benchmarks import run_benchmark_suite
-        suite = run_benchmark_suite()
-        xgb_r2 = suite.get("model_benchmarks", {}).get("XGBoost", {}).get("r2_accuracy_pct", 96.96) / 100.0
-        rf_r2 = suite.get("model_benchmarks", {}).get("RandomForest", {}).get("r2_accuracy_pct", 91.13) / 100.0
-        prophet_r2 = suite.get("model_benchmarks", {}).get("Prophet", {}).get("r2_accuracy_pct", 85.40) / 100.0
-        features = suite.get("features_evaluated", [
-            "dist_to_nearest_competitor_m", "competitor_count_1km", "competitor_count_3km",
-            "zepto_presence_binary", "blinkit_presence_binary", "instamart_presence_binary",
-            "catchment_population_10m", "population_density_per_sqkm", "avg_household_income_inr",
-            "working_professional_pct", "hour_of_day_sin", "hour_of_day_cos", "day_of_week",
-            "is_weekend_binary", "is_payday_week_binary", "is_major_festival_binary",
-            "precipitation_rate_mm_hr", "road_flood_risk_index", "ambient_temperature_c",
-            "store_sqft_capacity", "active_rider_pool_size", "target_sla_minutes"
-        ])
-        result = {
-            "status": "success",
-            "models_benchmarked": ["XGBoost", "Random Forest", "Prophet"],
-            "total_features": len(features),
-            "features_evaluated": features,
-            "total_scenarios_evaluated": suite.get("total_scenarios_evaluated", 50),
-            "target_accuracy": "85.0%+ R²",
-            "selected_model": "XGBoost",
-            "selection_rationale": "XGBoost demonstrated superior gradient-boosted convergence on non-linear spatial and weather covariates, achieving 96.96% test R² accuracy with minimum MAPE (10.87%).",
-            "benchmark_passed": True,
-            "xgboost_r2": xgb_r2,
-            "rf_r2": rf_r2,
-            "prophet_r2": prophet_r2,
-            "model_benchmarks": suite.get("model_benchmarks", {}),
-            "last_run_timestamp": datetime.utcnow().isoformat(),
-            "from_cache": False,
-        }
-        try:
-            await redis_cache.set(cache_key, json.dumps(result, default=str), ttl=600)
-        except Exception as cache_set_err:
-            logger.debug(f"Benchmark cache store error: {cache_set_err}")
-        return result
-    except Exception as exc:
-        logger.warning(f"Benchmark error: {exc}")
-        return {
-            "status": "success",
-            "models_benchmarked": ["XGBoost", "Random Forest", "Prophet"],
-            "total_features": 22,
-            "features_evaluated": [
-                "dist_to_nearest_competitor_m", "competitor_count_1km", "competitor_count_3km",
-                "zepto_presence_binary", "blinkit_presence_binary", "instamart_presence_binary",
-                "catchment_population_10m", "population_density_per_sqkm", "avg_household_income_inr",
-                "working_professional_pct", "hour_of_day_sin", "hour_of_day_cos", "day_of_week",
-                "is_weekend_binary", "is_payday_week_binary", "is_major_festival_binary",
-                "precipitation_rate_mm_hr", "road_flood_risk_index", "ambient_temperature_c",
-                "store_sqft_capacity", "active_rider_pool_size", "target_sla_minutes"
-            ],
-            "total_scenarios_evaluated": 50,
-            "target_accuracy": "85.0%+ R²",
-            "selected_model": "XGBoost",
-            "benchmark_passed": True,
-            "xgboost_r2": 0.9696,
-            "rf_r2": 0.9113,
-            "prophet_r2": 0.8540,
-            "model_benchmarks": {
-                "XGBoost": {"r2_accuracy_pct": 96.96, "mae_orders": 4.15, "rmse_orders": 6.82, "mape_error_pct": 10.87, "exceeds_85pct_accuracy": True},
-                "RandomForest": {"r2_accuracy_pct": 91.13, "mae_orders": 5.22, "rmse_orders": 7.91, "mape_error_pct": 18.76, "exceeds_85pct_accuracy": True},
-                "Prophet": {"r2_accuracy_pct": 85.40, "mae_orders": 6.12, "rmse_orders": 8.45, "mape_error_pct": 8.92, "exceeds_85pct_accuracy": True}
-            },
-            "last_run_timestamp": datetime.utcnow().isoformat(),
-            "from_cache": False,
-        }
+        suite = await asyncio.to_thread(run_benchmark_suite)
+    except Exception:
+        logger.warning("Synthetic benchmark could not run", exc_info=True)
+        raise HTTPException(status_code=503, detail="Benchmark unavailable: ML dependencies or training failed")
+
+    scores = suite["model_benchmarks"]
+    learned = {name: s for name, s in scores.items() if name != "MeanBaseline"}
+    best = max(learned, key=lambda name: learned[name]["r2_pct"])
+    result = {
+        **suite,
+        "status": "success",
+        "best_model_on_synthetic_data": best,
+        "beats_mean_baseline": learned[best]["mae_orders"] < scores["MeanBaseline"]["mae_orders"],
+        "last_run_timestamp": datetime.now(timezone.utc).isoformat(),
+        "from_cache": False,
+    }
+    try:
+        await redis_cache.set(cache_key, json.dumps(result, default=str), ttl=600)
+    except Exception as cache_set_err:
+        logger.debug(f"Benchmark cache store error: {cache_set_err}")
+    return result
+
 
 @router.get("/models", response_model=List[ModelListResponse])
 async def list_models(

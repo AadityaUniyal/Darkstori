@@ -23,6 +23,19 @@ MUTATION_METHODS = {"POST", "PUT", "DELETE", "PATCH"}
 DEFAULT_IDEMPOTENCY_TTL = 3600  # 1 hour in seconds
 
 
+def scoped_key_hash(request: Request, key: str) -> str:
+    """Hash an Idempotency-Key together with the caller's tenant and route.
+
+    A bare client key let a different tenant replay the same key and receive
+    this tenant's cached response body. The tenant context is set by the
+    tenant-scoping middleware, which runs outside this middleware.
+    """
+    from backend.core.tenant import get_current_tenant_id
+
+    scope = f"{get_current_tenant_id()}|{request.method}|{request.url.path}|{key}"
+    return hashlib.sha256(scope.encode("utf-8")).hexdigest()
+
+
 class IdempotencyMiddleware(BaseHTTPMiddleware):
     """
     ASGI HTTP Middleware to guarantee idempotent execution for mutation requests
@@ -39,7 +52,7 @@ class IdempotencyMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         # 3. Hash key with SHA-256 to handle special/unicode characters safely
-        key_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()
+        key_hash = scoped_key_hash(request, key)
         cache_key = f"idempotency:{key_hash}"
         lock_key = f"idempotency_lock:{key_hash}"
 
@@ -157,7 +170,7 @@ def idempotent(timeout: int = 3600):
             if not key:
                 return await func(*args, **kwargs)
                 
-            key_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()
+            key_hash = scoped_key_hash(request, key)
             cache_key = f"idempotency:{key_hash}"
             
             try:

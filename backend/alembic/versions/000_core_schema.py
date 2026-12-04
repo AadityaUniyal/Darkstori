@@ -27,6 +27,8 @@ FEATURE_TABLES = {
     "ml_feature_drift",
     "ml_training_jobs",
     "expansion_decisions",
+    "outbox_events",  # 008
+    "markdown_decisions",  # 008
 }
 
 

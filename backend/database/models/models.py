@@ -89,6 +89,9 @@ class DarkStore(Base):
     neighborhood_id = Column(Integer, ForeignKey("neighborhoods.neighborhood_id"))
     estimated_daily_orders = Column(Integer)
     store_type = Column(String(50))
+    # Which markdown policy the decision loop applies here: "sigmoid" (freshness
+    # rule) or "dp" (inventory-aware plan). See backend/services/markdown_policy.py.
+    markdown_policy = Column(String(20), nullable=False, default="sigmoid", server_default="sigmoid")
     organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=True)
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
@@ -736,6 +739,9 @@ class ProductBatch(Base):
     __tablename__ = "product_batches"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    # Denormalized from dark_stores so the session-level tenant filter isolates
+    # batches even in queries that never join through the store.
+    organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=True, index=True)
     product_name = Column(String(200), nullable=False)
     category = Column(String(100), nullable=False)  # e.g. Fruits, Vegetables, Dairy
     store_id = Column(Integer, ForeignKey("dark_stores.id"))
@@ -751,6 +757,12 @@ class ProductBatch(Base):
     last_verified_photo = Column(String(300), nullable=True)
     bruising_percent = Column(Float, default=0.0)
     color_state = Column(String(50), default="Greenish/Fresh")
+    # Optimistic lock: every ORM UPDATE checks and bumps this, so two operators
+    # editing the same batch cannot silently overwrite each other (the loser
+    # gets StaleDataError, surfaced as HTTP 409).
+    version_id = Column(Integer, nullable=False, default=1, server_default="1")
+
+    __mapper_args__ = {"version_id_col": version_id}
 
 
 class AuditLog(Base):
@@ -1008,4 +1020,89 @@ class RiderSettlement(Base):
         Index("idx_rider_settlement_rider", "rider_code"),
         Index("idx_rider_settlement_store", "store_id"),
         Index("idx_rider_settlement_created", "created_at"),
+    )
+
+
+class OutboxEvent(Base):
+    """Transactional outbox for side effects that leave the database.
+
+    Rows are inserted in the same transaction as the state change they
+    describe, then delivered at least once by ``backend.services.outbox``.
+    Receivers de-duplicate on ``event_id``.
+    """
+    __tablename__ = "outbox_events"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=True, index=True)
+    event_id = Column(String(64), nullable=False, unique=True)
+    event_type = Column(String(64), nullable=False)
+    aggregate_type = Column(String(50), nullable=False)
+    aggregate_id = Column(Integer, nullable=False)
+    payload = Column(JSON, nullable=False)
+    # pending -> delivered | dead (after MAX_ATTEMPTS failures)
+    status = Column(String(20), nullable=False, default="pending")
+    attempts = Column(Integer, nullable=False, default=0)
+    next_attempt_at = Column(DateTime, nullable=False)  # naive UTC, set by the app
+    last_error = Column(Text, nullable=True)
+    last_http_status = Column(Integer, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    delivered_at = Column(DateTime, nullable=True)
+
+    __table_args__ = (
+        Index("ix_outbox_events_due", "status", "next_attempt_at"),
+    )
+
+
+class MarkdownDecision(Base):
+    """An operator's decision on one markdown recommendation.
+
+    State machine (see ``backend.services.decisions``)::
+
+        (none)   --apply-->   applied --record outcome--> completed
+        (none)   --defer-->   deferred --apply/dismiss--> applied | dismissed
+        (none)   --dismiss--> dismissed
+
+    One row per (batch, recommendation_key): the unique constraint is what makes
+    two concurrent "apply" requests safe (the second gets HTTP 409).
+    """
+    __tablename__ = "markdown_decisions"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=True, index=True)
+    store_id = Column(Integer, ForeignKey("dark_stores.id"), nullable=False, index=True)
+    batch_id = Column(Integer, ForeignKey("product_batches.id"), nullable=False, index=True)
+    recommendation_key = Column(String(80), nullable=False)
+    state = Column(String(20), nullable=False)
+    reason = Column(Text, nullable=True)
+    decided_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+    price_before = Column(Float, nullable=True)
+    price_after = Column(Float, nullable=True)
+    discount_rate = Column(Float, nullable=True)
+    applied_quantity = Column(Integer, nullable=True)
+    physical_variance = Column(Integer, nullable=True)
+    # Policy that produced the applied discount, and its inputs and expected
+    # outcomes at the time (so outcomes can later be compared per policy).
+    policy = Column(String(20), nullable=True)
+    policy_snapshot = Column(JSON, nullable=True)
+
+    sold_units = Column(Integer, nullable=True)
+    wasted_units = Column(Integer, nullable=True)
+    remaining_units = Column(Integer, nullable=True)
+    realized_avg_price = Column(Float, nullable=True)
+    sold_revenue_inr = Column(Float, nullable=True)
+
+    outbox_event_id = Column(Integer, ForeignKey("outbox_events.id"), nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, nullable=True)  # naive UTC, set by the app
+    applied_at = Column(DateTime, nullable=True)
+    completed_at = Column(DateTime, nullable=True)
+    version_id = Column(Integer, nullable=False, default=1, server_default="1")
+
+    outbox_event = relationship("OutboxEvent")
+
+    __mapper_args__ = {"version_id_col": version_id}
+    __table_args__ = (
+        UniqueConstraint("batch_id", "recommendation_key", name="uq_markdown_decision_recommendation"),
+        Index("ix_markdown_decisions_org_state", "organization_id", "state"),
     )

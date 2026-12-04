@@ -144,12 +144,14 @@ async def verify_token(
     if exp and datetime.fromtimestamp(exp, tz=timezone.utc) < datetime.now(timezone.utc):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token has expired")
 
-    token_type = payload.get("type")
-    jti = payload.get("jti")
-
-    if token_type == "refresh" and jti:
-        if await is_token_revoked(db, jti):
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token has been revoked")
+    # Refresh tokens are long-lived (7 days) and may only be exchanged at
+    # /auth/refresh; accepting them here would let a leaked refresh token act
+    # as an API credential for its whole lifetime.
+    if payload.get("type") == "refresh":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh tokens cannot be used for API access",
+        )
 
     return payload
 
@@ -165,6 +167,8 @@ async def verify_token_optional(
         payload = jwt.decode(credentials.credentials, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
         exp = payload.get("exp")
         if exp and datetime.fromtimestamp(exp, tz=timezone.utc) < datetime.now(timezone.utc):
+            return None
+        if payload.get("type") == "refresh":
             return None
         return payload
     except Exception:

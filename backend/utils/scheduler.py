@@ -94,7 +94,8 @@ class BackgroundScheduler:
                             # Push Socket.IO notification to client
                             try:
                                 from backend.app import sio
-                                await sio.emit("db_event", {
+                                from backend.core.realtime import emit_to_tenant
+                                await emit_to_tenant(sio, "db_event", {
                                     "table": "competitor_stores",
                                     "action": "insert",
                                     "data": {
@@ -104,7 +105,7 @@ class BackgroundScheduler:
                                         "latitude": comp["latitude"],
                                         "longitude": comp["longitude"],
                                     }
-                                })
+                                }, store.organization_id)
                             except Exception as sio_err:
                                 logger.error(f"[Scheduler] Failed to emit Socket.IO alert: {sio_err}")
 
@@ -222,12 +223,13 @@ class BackgroundScheduler:
                 if delivery_mins > estimated_delivery_mins:
                     try:
                         from backend.app import sio
+                        from backend.core.realtime import emit_to_tenant
                         zone_desc = store.pincode or "HQ Zone"
-                        await sio.emit("sla_breach_warning", {
+                        await emit_to_tenant(sio, "sla_breach_warning", {
                             "store_id": store.id,
                             "store_name": store.store_name,
                             "message": f"Delivery promise at risk! Current travel time to {zone_desc} is {delivery_mins} mins (SLA target: {estimated_delivery_mins} mins) due to traffic."
-                        })
+                        }, store.organization_id)
                         logger.warning(f"[Scheduler] SLA Breach Warning emitted for {store.store_name}: {delivery_mins} mins")
 
                         # Send SLA breach alert to WhatsApp too
@@ -291,11 +293,12 @@ class BackgroundScheduler:
                     # Fire alert if deviation is significant (e.g. drop or spike > 40%)
                     if abs(deviation_pct) >= 40:
                         from backend.app import sio
+                        from backend.core.realtime import emit_to_tenant
                         alert_type = "warning" if deviation_pct < 0 else "success"
                         direction = "drop" if deviation_pct < 0 else "spike"
                         message = f"Anomaly Detected: {store.store_name} order volume has a {abs(round(deviation_pct))}% {direction} (Current: {current_count} orders/hr vs. Baseline: {historical_count} orders/hr)."
                         
-                        await sio.emit("db_event", {
+                        await emit_to_tenant(sio, "db_event", {
                             "table": "orders_synthetic",
                             "action": "anomaly",
                             "type": alert_type,
@@ -307,7 +310,7 @@ class BackgroundScheduler:
                                 "historical_count": historical_count,
                                 "deviation_pct": deviation_pct
                             }
-                        })
+                        }, store.organization_id)
                         logger.warning(f"[Scheduler] Order Anomaly detected for {store.store_name}: {deviation_pct:.1f}%")
             except Exception as e:
                 logger.error(f"[Scheduler] Anomaly check failed: {e}")

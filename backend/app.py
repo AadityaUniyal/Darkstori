@@ -37,7 +37,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from sqlalchemy import text
+from sqlalchemy import select, text
+from sqlalchemy.orm.exc import StaleDataError
 
 from backend.core.config import settings  # noqa: E402
 from backend.core.logger import logger  # noqa: E402
@@ -65,6 +66,8 @@ async def lifespan(app: FastAPI):
     logger.info("Starting DarkStori — Autonomous Quick-Commerce Operating System API...")
     scheduler_task = None
     heartbeat_task = None
+    listener_task = None
+    outbox_task = None
 
     # Validate production configuration
     if settings.ENVIRONMENT == "production":
@@ -82,10 +85,10 @@ async def lifespan(app: FastAPI):
     if settings.ENVIRONMENT == "development" and settings.SEED_DEMO_DATA:
         try:
             from backend.database.connection import AsyncSessionLocal
-            from backend.database.models.models import DarkStorie
+            from backend.database.models.models import DarkStore
             from sqlalchemy import select
             async with AsyncSessionLocal() as init_session:
-                res = await init_session.execute(select(DarkStorie).limit(1))
+                res = await init_session.execute(select(DarkStore).limit(1))
                 if not res.scalars().first():
                     logger.info("Fresh database detected; executing automatic baseline seed...")
                     from backend.api.routes.seed_data import run_seed_database
@@ -131,6 +134,19 @@ async def lifespan(app: FastAPI):
         
         heartbeat_task = asyncio.create_task(websocket_heartbeat())
         logger.info("[OK] WebSocket heartbeat task spawned")
+
+        # Deliver transactional-outbox events (catalog price updates)
+        from backend.services.catalog_webhook import build_http_sender, delivery_configured
+        if delivery_configured():
+            from backend.database.connection import AsyncSessionLocal
+            from backend.services.outbox import run_outbox_worker
+            outbox_task = asyncio.create_task(run_outbox_worker(
+                AsyncSessionLocal,
+                build_http_sender(settings.CATALOG_WEBHOOK_URL, settings.CATALOG_WEBHOOK_SECRET),
+            ))
+            logger.info("[OK] Outbox delivery worker spawned")
+        else:
+            logger.info("Outbox delivery off: CATALOG_WEBHOOK_URL / CATALOG_WEBHOOK_SECRET not set; events stay pending")
     else:
         logger.info("[OK] Serverless environment detected: skipping persistent background loops")
 
@@ -183,6 +199,13 @@ async def lifespan(app: FastAPI):
             await heartbeat_task
         except asyncio.CancelledError:
             logger.info("WebSocket heartbeat task cancelled cleanly")
+
+    if outbox_task:
+        outbox_task.cancel()
+        try:
+            await outbox_task
+        except asyncio.CancelledError:
+            logger.info("Outbox worker cancelled cleanly")
 
     if listener_task:
         logger.info("Cancelling database listener task...")
@@ -246,25 +269,18 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 # Multi-tenancy organization scoping middleware
 @app.middleware("http")
 async def tenant_scoping_middleware(request, call_next):
-    from backend.core.tenant import set_current_tenant_id, clear_current_tenant_id
+    from backend.core.tenant import (
+        clear_current_tenant_id,
+        resolve_request_tenant,
+        set_current_tenant_id,
+    )
     from backend.core.security import decode_token
 
-    auth_header = request.headers.get("Authorization")
-    tenant_id = None
-    if auth_header and auth_header.startswith("Bearer "):
-        try:
-            token = auth_header.split(" ")[1]
-            payload = decode_token(token)
-            # A valid token without a tenant belongs to the shared, unassigned
-            # demo workspace and must not see organization-owned records.
-            tenant_id = 0
-            # Support both org_id and organization_id claims
-            oid = payload.get("org_id") or payload.get("organization_id")
-            if oid:
-                tenant_id = int(oid)
-        except Exception:
-            pass
-
+    # Fail closed: anonymous or invalid-token requests only ever see the
+    # unassigned demo workspace, never every organization's rows.
+    tenant_id = resolve_request_tenant(
+        request.url.path, request.headers.get("Authorization"), decode_token
+    )
     set_current_tenant_id(tenant_id)
     try:
         response = await call_next(request)
@@ -277,30 +293,63 @@ async def tenant_scoping_middleware(request, call_next):
 sio = socketio.AsyncServer(async_mode="asgi", cors_allowed_origins=settings.ALLOWED_ORIGINS)
 app.mount("/socket.io", socketio.ASGIApp(sio))
 
-# Socket.IO event handlers
+# Socket.IO event handlers: authenticated, tenant-scoped rooms only
+# (see backend/core/realtime.py).
 @sio.event
-async def connect(sid, environ):
-    """Handle new WebSocket connection."""
-    logger.info(f"[WebSocket] Client connected: {sid}")
+async def connect(sid, environ, auth=None):
+    """Accept only connections with a valid access token; join the tenant room."""
+    from backend.core.realtime import authenticate_socket, tenant_room
+    from backend.core.security import decode_token
+
+    identity = authenticate_socket(environ, auth, decode_token)
+    if identity is None:
+        raise socketio.exceptions.ConnectionRefusedError("authentication required")
+    await sio.save_session(sid, identity)
+    await sio.enter_room(sid, tenant_room(identity["tenant"]))
+    logger.info(f"[WebSocket] Client {sid} connected to {tenant_room(identity['tenant'])}")
+
 
 @sio.event
-async def disconnect(sid):
+async def disconnect(sid, *args):
     """Handle WebSocket disconnection."""
     logger.info(f"[WebSocket] Client disconnected: {sid}")
 
+
+async def _owned_store_room(sid, data):
+    """Resolve {"store_id": n} to a room the caller's organization owns, else None."""
+    from backend.core.realtime import store_room
+    from backend.database.connection import AsyncSessionLocal
+    from backend.database.models.models import DarkStore
+
+    store_id = data.get("store_id") if isinstance(data, dict) else None
+    if not isinstance(store_id, int) or isinstance(store_id, bool):
+        return None
+    identity = await sio.get_session(sid)
+    async with AsyncSessionLocal() as db:
+        found = (await db.execute(
+            select(DarkStore.id, DarkStore.organization_id).where(DarkStore.id == store_id)
+        )).first()
+    if found is None or (found.organization_id or 0) != identity["tenant"]:
+        return None
+    return store_room(found.organization_id, store_id)
+
+
 @sio.event
 async def join_room(sid, data):
-    """Allow clients to join tenant-specific rooms."""
-    room = data.get('room', 'global') if isinstance(data, dict) else 'global'
-    sio.enter_room(sid, room)
-    logger.info(f"[WebSocket] Client {sid} joined room: {room}")
+    """Join a store room ({"store_id": n}) if the caller's organization owns the store."""
+    room = await _owned_store_room(sid, data)
+    if room is None:
+        return {"ok": False, "error": "store not found"}
+    await sio.enter_room(sid, room)
+    return {"ok": True, "room": room}
 
-@sio.event 
+
+@sio.event
 async def leave_room(sid, data):
-    """Allow clients to leave rooms."""
-    room = data.get('room', 'global') if isinstance(data, dict) else 'global'
-    sio.leave_room(sid, room)
-    logger.info(f"[WebSocket] Client {sid} left room: {room}")
+    room = await _owned_store_room(sid, data)
+    if room is not None:
+        await sio.leave_room(sid, room)
+    return {"ok": room is not None}
 
 # Health check endpoint
 
@@ -458,8 +507,14 @@ async def rate_limit_middleware(request, call_next):
     if request.url.path.startswith("/api/") and settings.ENVIRONMENT.lower() != "testing":
         try:
             await rate_limit_dependency(request)
-        except HTTPException:
-            raise
+        except HTTPException as exc:
+            # Exception handlers do not run for errors raised inside
+            # @app.middleware, so re-raising here produced a 500. Answer 429 directly.
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={"error": exc.detail, "status_code": exc.status_code},
+                headers=getattr(exc, "headers", None) or {"Retry-After": "60"},
+            )
     return await call_next(request)
 
 
@@ -483,6 +538,15 @@ async def http_exception_handler(request, exc):
     return JSONResponse(
         status_code=exc.status_code,
         content={"error": exc.detail, "status_code": exc.status_code},
+    )
+
+
+@app.exception_handler(StaleDataError)
+async def stale_data_handler(request, exc):
+    """An optimistic-lock check failed: someone else changed the row first."""
+    return JSONResponse(
+        status_code=409,
+        content={"error": "This record was changed by someone else; reload and try again", "status_code": 409},
     )
 
 

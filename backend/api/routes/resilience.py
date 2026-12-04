@@ -4,7 +4,6 @@ Handles inventory fresh-produce decay simulation, markdown scheduling,
 quality verification via photo analysis, and QR scan workflows.
 """
 
-import math
 from datetime import date, datetime, timedelta
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -16,18 +15,13 @@ from backend.core.logger import logger
 from backend.core.security import require_roles, verify_token, verify_token_optional
 from backend.database.connection import get_db
 from backend.database.models.models import AuditLog, DarkStore, ProductBatch
+from backend.services.markdown_rule import calculate_sigmoid_discount  # noqa: F401 (re-exported)
 
 router = APIRouter()
 
 
-def calculate_sigmoid_discount(freshness_score: float, steepness: float = 7.5, midpoint: float = 0.52) -> float:
-    """Calculates continuous Sigmoid perishable salvage markdown rate."""
-    if freshness_score >= 0.90:
-        return 0.0
-    # Sigmoid discount curve
-    raw_discount = 1.0 / (1.0 + math.exp(steepness * (freshness_score - midpoint)))
-    # Cap discount between 0.0 and 0.85 (max 85% markdown)
-    return round(min(0.85, max(0.0, raw_discount)), 2)
+# The rule lives in backend/services/markdown_rule.py so the offline policy
+# simulator evaluates exactly the function production uses.
 
 
 # ── Schemas ─────────────────────────────────────────────────────────────────
@@ -184,7 +178,7 @@ async def delete_batch(
 async def simulate_decay(
     req: DecayRequest,
     db: AsyncSession = Depends(get_db),
-    payload: Optional[dict] = Depends(verify_token_optional),
+    payload: dict = Depends(verify_token),
 ):
     """Simulate decay over time, updating freshness and markdown pricing dynamically."""
     query = _scope_batch_query(select(ProductBatch), payload)
@@ -283,11 +277,14 @@ async def ocr_expiry(
 # ── Bayesian Multi-Armed Bandit Dynamic Markdown ─────────────────────────────
 
 class DynamicMarkdownApplyIn(BaseModel):
-    batch_id: Optional[int] = None
-    sku_name: Optional[str] = None
+    # A price change must target one exact batch. Fuzzy SKU-name matching
+    # (and an empty body, which matched the first batch in the table) could
+    # silently reprice the wrong inventory.
+    batch_id: int = Field(gt=0)
+    sku_name: Optional[str] = None  # display only; never used for lookup
     store_id: Optional[int] = None
     discount_pct: float = Field(ge=0.0, le=0.90)
-    arm_name: str = "Thompson Sampling Discount Arm"
+    arm_name: str = "operator-selected discount"  # label only; no bandit runs server-side
     projected_salvage_units: int = Field(default=0, ge=0)
     net_economic_gain_inr: float = 0.0
 
@@ -296,47 +293,38 @@ class DynamicMarkdownApplyIn(BaseModel):
 async def apply_dynamic_markdown(
     req: DynamicMarkdownApplyIn,
     db: AsyncSession = Depends(get_db),
-    payload: Optional[dict] = Depends(verify_token_optional),
+    payload: dict = Depends(require_roles("admin", "store-gm", "store_gm", "gm")),
 ):
     """
-    Applies Bayesian Thompson Sampling salvage markdown directly to live catalog ProductBatch.
-    Updates current_price, discount_rate, and commits an immutable AuditLog entry.
-    """
-    query = select(ProductBatch)
-    if req.batch_id:
-        query = query.where(ProductBatch.id == req.batch_id)
-    elif req.sku_name:
-        # Match by partial SKU name
-        query = query.where(ProductBatch.product_name.ilike(f"%{req.sku_name[:12]}%"))
+    Apply an operator-chosen markdown to one batch and audit it.
 
+    The discount is supplied by the caller (the UI's policy explorer); this
+    endpoint does not itself run a bandit. Tenant isolation comes from the
+    session-level filter on ProductBatch.organization_id, so a batch owned by
+    another organization is indistinguishable from a missing one (404).
+    """
+    query = select(ProductBatch).where(ProductBatch.id == req.batch_id)
     if req.store_id:
         query = query.where(ProductBatch.store_id == req.store_id)
 
-    res = await db.execute(query)
-    batch = res.scalars().first()
+    batch = (await db.execute(query)).scalars().first()
+    if batch is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Inventory batch not found")
 
-    old_price = 0.0
-    new_price = 0.0
-    batch_id = None
-    product_name = req.sku_name or "Perishable Produce Batch"
+    batch_id = batch.id
+    product_name = batch.product_name
+    old_price = batch.current_price or batch.base_price
+    batch.discount_rate = req.discount_pct
+    batch.current_price = round(batch.base_price * (1.0 - req.discount_pct), 2)
+    new_price = batch.current_price
 
-    if batch:
-        batch_id = batch.id
-        product_name = batch.product_name
-        old_price = batch.current_price or batch.base_price
-        batch.discount_rate = req.discount_pct
-        batch.current_price = round(batch.base_price * (1.0 - req.discount_pct), 2)
-        new_price = batch.current_price
-    else:
-        # If batch not found in test/demo, calculate nominal pricing
-        old_price = 28.0
-        new_price = round(old_price * (1.0 - req.discount_pct), 2)
-
-    # Record persistent AuditLog
+    raw_user_id = payload.get("user_id")
     audit = AuditLog(
+        user_id=int(raw_user_id) if str(raw_user_id or "").isdigit() else None,
         action="DYNAMIC_MARKDOWN_APPLIED",
         target_table="product_batches",
-        target_id=str(batch_id) if batch_id else None,
+        target_id=batch_id,
+        previous_state={"current_price": old_price},
         new_state={
             "batch_id": batch_id,
             "sku_name": product_name,
@@ -361,5 +349,6 @@ async def apply_dynamic_markdown(
         "new_price": new_price,
         "arm_name": req.arm_name,
         "salvage_units": req.projected_salvage_units,
-        "message": f"Salvage markdown {round(req.discount_pct * 100)}% applied to {product_name}. Storefront catalog synchronized."
+        "catalog_sync": "not_performed",
+        "message": f"Markdown {round(req.discount_pct * 100)}% recorded for {product_name}. No external catalog was updated."
     }

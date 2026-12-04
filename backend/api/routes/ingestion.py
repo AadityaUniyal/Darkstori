@@ -12,8 +12,9 @@ from typing import Any, List, Literal, Optional
 from urllib.parse import urlparse
 import httpx
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Header, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Header, Response, status
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -138,6 +139,7 @@ async def _user_id_if_present(db: AsyncSession, payload: dict) -> int | None:
 @router.post("/orders", status_code=status.HTTP_201_CREATED)
 async def ingest_order_event(
     event: OrderEventIn,
+    response: Response,
     db: AsyncSession = Depends(get_db),
     payload: dict = Depends(require_roles("admin", "regional_head", "store-gm", "store_gm", "gm")),
 ):
@@ -153,20 +155,33 @@ async def ingest_order_event(
     if not store:
         raise HTTPException(status_code=404, detail="Store not found in this workspace")
 
-    existing = await db.scalar(
-        select(OrderEvent).where(
-            OrderEvent.organization_id == organization_id,
-            OrderEvent.source == event.source,
-            OrderEvent.source_event_id == event.source_event_id,
+    async def find_existing():
+        return await db.scalar(
+            select(OrderEvent).where(
+                OrderEvent.organization_id == organization_id,
+                OrderEvent.source == event.source,
+                OrderEvent.source_event_id == event.source_event_id,
+            )
         )
-    )
+
+    existing = await find_existing()
     if existing:
+        response.status_code = status.HTTP_200_OK
         return {"id": existing.id, "status": "duplicate", "received_at": existing.received_at}
 
     record = OrderEvent(organization_id=organization_id, **event.model_dump())
     db.add(record)
-    await db.commit()
-    await db.refresh(record)
+    try:
+        await db.commit()
+    except IntegrityError:
+        # A concurrent request inserted the same event between our check and
+        # commit; the unique constraint decided, so this one is the duplicate.
+        await db.rollback()
+        existing = await find_existing()
+        response.status_code = status.HTTP_200_OK
+        return {"id": existing.id if existing else None, "status": "duplicate",
+                "received_at": existing.received_at if existing else None}
+    await db.refresh(record)  # load the server-generated received_at
     return {"id": record.id, "status": "accepted", "received_at": record.received_at}
 
 
@@ -450,6 +465,12 @@ async def receive_inbound_storefront_webhook(
             logger.warning("Inbound webhook signature verification failed.")
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid webhook signature")
 
+    # This path is exempt from token-based tenant scoping; once the signature
+    # is verified, bind the organization so every query and write below is
+    # isolated by the same session-level tenant filter as normal requests.
+    from backend.core.tenant import set_current_tenant_id
+    set_current_tenant_id(x_darkstor_organization)
+
     raw_event_type = body_json.get("event") or body_json.get("topic") or "created"
     event_type = str(raw_event_type).lower().split(".")[-1]
     if event_type not in {"created", "packed", "dispatched", "delivered", "cancelled"}:
@@ -511,11 +532,6 @@ async def receive_inbound_storefront_webhook(
             "event_type": event_type
         }
 
-    # Record into high-throughput edge cache
-    _PROCESSED_WEBHOOK_EVENTS.add(event_dedup_key)
-    if len(_PROCESSED_WEBHOOK_EVENTS) > 10000:
-        _PROCESSED_WEBHOOK_EVENTS.clear()
-
     # 4. Insert Ingested Order Record
     new_event = OrderEvent(
         organization_id=x_darkstor_organization,
@@ -548,7 +564,27 @@ async def receive_inbound_storefront_webhook(
         ip_address=request.client.host if request.client else "127.0.0.1"
     )
     db.add(audit)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        # A concurrent delivery of the same event won the unique constraint
+        # (organization_id, source, source_event_id): that is a duplicate, not
+        # a server error.
+        await db.rollback()
+        _PROCESSED_WEBHOOK_EVENTS.add(event_dedup_key)
+        return {
+            "status": "duplicate_ignored",
+            "message": f"Webhook event {source_event_id} already ingested.",
+            "source_event_id": source_event_id,
+            "event_type": event_type,
+        }
+
+    # Only cache after the event is durably stored: caching first meant a
+    # failed insert turned every retry into "duplicate_ignored" and lost the
+    # order. The database constraint remains the source of truth.
+    if len(_PROCESSED_WEBHOOK_EVENTS) > 10000:
+        _PROCESSED_WEBHOOK_EVENTS.clear()
+    _PROCESSED_WEBHOOK_EVENTS.add(event_dedup_key)
 
     logger.info("Successfully processed inbound storefront webhook: %s (%s)", event_type, source_event_id)
 

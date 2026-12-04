@@ -30,15 +30,19 @@ def test_expansion_cockpit_root_route(e2e_client):
     assert "Darkstor" in data.get("message", "")
 
 
-def test_sidebar_dashboard_navigation_link():
-    """TC-F01-03: Verify Sidebar component contains navigation link to /dashboard."""
-    sidebar_path = Path("frontend/src/components/Sidebar.jsx")
-    if sidebar_path.exists():
-        content = sidebar_path.read_text(encoding="utf-8")
-        assert "/dashboard" in content or "Dashboard" in content
-    else:
-        pytest.skip("Frontend path not found in test environment")
+def test_sidebar_links_point_to_defined_routes():
+    """TC-F01-03: every sidebar link has a route, and the retired /dashboard URL still redirects."""
+    import re
 
+    sidebar_path = Path("frontend/src/components/Sidebar.jsx")
+    app_path = Path("frontend/src/App.jsx")
+    if not (sidebar_path.exists() and app_path.exists()):
+        pytest.skip("Frontend path not found in test environment")
+    links = set(re.findall(r"path: '(/[^']*)'", sidebar_path.read_text(encoding="utf-8")))
+    routes = set(re.findall(r'<Route path="(/[^"]*)"', app_path.read_text(encoding="utf-8")))
+    assert links, "no sidebar links found"
+    assert links <= routes, f"sidebar links without a route: {sorted(links - routes)}"
+    assert re.search(r'<Route path="/dashboard"\s+element={<Navigate', app_path.read_text(encoding="utf-8"))
 
 def test_dashboard_widgets_render_without_crash(e2e_client):
     """TC-F01-04: Verify dashboard metrics endpoint returns core widget structures."""

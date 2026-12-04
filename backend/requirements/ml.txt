@@ -23,4 +23,5 @@ seaborn==0.13.2
 holidays>=0.56         # India public holiday calendar (Dataset #10)
 openmeteo-requests>=1.2 # Open-Meteo weather API (Dataset #11)
 requests-cache>=1.2    # Cache weather API responses locally
-
+lightgbm==4.6.0         # forecast evaluation (backend/ml/forecast_eval.py)
+pyarrow>=15.0           # reads the FreshRetailNet-50K parquet files

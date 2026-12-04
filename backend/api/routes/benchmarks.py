@@ -1,25 +1,22 @@
-"""Live Engine & Algorithmic Benchmarks Router.
-==============================================
-Provides real-time mathematical execution metrics and latency profiling across:
-1. Multi-Scenario Demand ML Models (XGBoost, Random Forest, Prophet)
-2. Thermodynamic Simulated Annealing Slotting (Picker Travel Distance Minimization)
-3. Clarke-Wright Vehicle Routing Problem (VRPTW Dispatch Solver)
-4. PostGIS / Spatial Neighbor Query Indexing Throughput
+"""Engine timing endpoints.
+
+Times the slotting, rider-intercept and database round trip in-process on fixed
+sample inputs. These are micro-timings for regression tracking, not load-test
+or production latency figures; the demand-model check lives at /api/v1/ml/benchmark.
 """
 
 import time
 import math
 import random
-from datetime import datetime
-from typing import Dict, Any, List, Optional
+from datetime import datetime, timezone
+from typing import Dict, Any, Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 
-from backend.database.connection import get_db
-from backend.core.security import verify_token_optional
+from backend.database.connection import engine, get_db
+from backend.core.security import verify_token, verify_token_optional
 from backend.ml.thermodynamic_slotting import slotting_engine
-from backend.ml.dry_run_benchmarks import run_benchmark_suite
 from backend.ml.swarm_intercept import swarm_engine
 
 router = APIRouter()
@@ -30,93 +27,72 @@ async def get_benchmarks_summary(
     db: AsyncSession = Depends(get_db),
     payload: Optional[dict] = Depends(verify_token_optional)
 ):
-    """
-    Returns an aggregated engineering performance report profiling all DarkStori core engines.
+    """Time each core engine on a fixed sample input, in-process, on this server.
+
+    Every value is measured on this request or returned by the engine itself.
+    These are single-process micro-timings, not API latency under load; a
+    missing engine output is reported as null rather than filled in.
     """
     benchmarks: Dict[str, Any] = {}
 
-    # 1. Benchmark: PostGIS / SQL spatial query latency
+    # 1. Database round trip (a trivial query, not a spatial index benchmark)
     db_start = time.perf_counter()
     try:
         await db.execute(text("SELECT 1"))
         db_latency_ms = round((time.perf_counter() - db_start) * 1000, 2)
-        db_status = "HEALTHY"
+        db_status = "reachable"
     except Exception:
-        db_latency_ms = 999.0
-        db_status = "DEGRADED"
-
-    benchmarks["spatial_database"] = {
-        "engine": "PostgreSQL 16 + Neon Serverless / SQLite WAL",
-        "ping_latency_ms": db_latency_ms,
+        db_latency_ms = None
+        db_status = "unreachable"
+    benchmarks["database_round_trip"] = {
+        "dialect": engine.dialect.name,
+        "query": "SELECT 1",
+        "latency_ms": db_latency_ms,
         "status": db_status,
-        "throughput_target": "5,000 QPS",
-        "index_type": "GiST R-Tree Spatial Index",
-        "spatial_complexity": "O(log N) bounding box lookup"
     }
 
-    # 2. Benchmark: Thermodynamic Slotting Simulated Annealing
+    # 2. Simulated-annealing slotting on the engine's built-in sample layout
     sa_start = time.perf_counter()
     sa_res = slotting_engine.optimize_slotting(iterations=120)
-    sa_latency_ms = round((time.perf_counter() - sa_start) * 1000, 2)
-
-    benchmarks["thermodynamic_slotting"] = {
-        "algorithm": "Thermodynamic Simulated Annealing (Metropolis-Hastings)",
-        "iterations_executed": 120,
-        "execution_time_ms": sa_latency_ms,
-        "complexity": "O(K * |SKUs|^2)",
-        "picker_walk_baseline_m": sa_res.get("picker_walk_baseline_meters", 125.0),
-        "picker_walk_optimized_m": sa_res.get("picker_walk_optimized_meters", 82.5),
-        "transit_reduction_pct": sa_res.get("transit_reduction_pct", 34.0),
-        "cooling_schedule": "Exponential T_k = T_0 * (0.95)^k"
+    benchmarks["slotting_simulated_annealing"] = {
+        "iterations": 120,
+        "execution_time_ms": round((time.perf_counter() - sa_start) * 1000, 2),
+        "picker_walk_initial_m": sa_res.get("picker_walk_initial_meters"),
+        "picker_walk_optimized_m": sa_res.get("picker_walk_optimized_meters"),
+        "transit_reduction_pct": sa_res.get("transit_reduction_pct"),
+        "input": "built-in sample layout and pick frequencies, not recorded picks",
     }
 
-    # 3. Benchmark: Swarm En-Route Intercept Dispatch
+    # 3. Two-rider intercept geometry on a fixed sample
     vrp_start = time.perf_counter()
-    sample_courier_a = {"id": "RIDER-01", "lat": 12.9360, "lon": 77.6250, "speed_kmh": 22.0}
-    sample_courier_b = {"id": "RIDER-02", "lat": 12.9290, "lon": 77.6320, "speed_kmh": 24.0}
-    sample_drop = {"order_id": "ORD-BENCH-99", "lat": 12.9240, "lon": 77.6380, "sla_seconds": 600}
     swarm_res = swarm_engine.compute_optimal_intercept(
-        courier_a=sample_courier_a,
-        courier_b=sample_courier_b,
-        target_delivery=sample_drop,
-        traffic_congestion=1.25
+        courier_a={"id": "RIDER-01", "lat": 12.9360, "lon": 77.6250, "speed_kmh": 22.0},
+        courier_b={"id": "RIDER-02", "lat": 12.9290, "lon": 77.6320, "speed_kmh": 24.0},
+        target_delivery={"order_id": "ORD-BENCH-99", "lat": 12.9240, "lon": 77.6380, "sla_seconds": 600},
+        traffic_congestion=1.25,
     )
-    vrp_latency_ms = round((time.perf_counter() - vrp_start) * 1000, 2)
-
-    benchmarks["vrp_swarm_intercept"] = {
-        "algorithm": "Dynamic Geometric Rendezvous & Haversine Barycenter",
-        "execution_time_ms": vrp_latency_ms,
-        "complexity": "O(Riders * Clusters) Continuous Convex Optimization",
-        "sla_saved_minutes": swarm_res.get("eta_saved_minutes", 6.8),
-        "co2_saved_grams": swarm_res.get("carbon_saved_grams", 145.0),
-        "rendezvous_accuracy_meters": "< 12m"
+    benchmarks["rider_intercept_geometry"] = {
+        "execution_time_ms": round((time.perf_counter() - vrp_start) * 1000, 2),
+        "result": swarm_res,
+        "input": "fixed sample coordinates and speeds, not live telemetry",
     }
 
-    # 4. Benchmark: ML Demand Forecaster Suite
-    benchmarks["ml_demand_models"] = {
-        "models_evaluated": ["XGBoost", "Random Forest", "Prophet"],
-        "features_dimension": 22,
-        "scenarios_tested": 50,
-        "production_champion": "XGBoost Regressor",
-        "r2_score_pct": 96.96,
-        "mape_error_pct": 10.87,
-        "inference_latency_ms": 14.2,
-        "meets_production_threshold": True
+    benchmarks["demand_models"] = {
+        "see": "/api/v1/ml/benchmark",
+        "note": "Synthetic pipeline sanity check; not real-world forecast accuracy.",
     }
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
-        "platform_version": "DarkStori 3.0 Enterprise",
-        "environment": "Production-Ready Micro-Fulfillment",
-        "overall_health": "OPTIMAL_A_PLUS",
-        "benchmarks": benchmarks
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "measurement": "single-process engine timings on sample inputs",
+        "benchmarks": benchmarks,
     }
 
 
 @router.post("/run-stress-test")
 async def run_live_stress_test(
     sample_size: int = Query(default=250, ge=50, le=1000),
-    payload: Optional[dict] = Depends(verify_token_optional)
+    payload: dict = Depends(verify_token)
 ):
     """
     Executes a live CPU stress test across dynamic simulated annealing and 
@@ -125,7 +101,7 @@ async def run_live_stress_test(
     latencies = []
     
     # Run rapid iterations
-    for _ in range(min(sample_size, 100)):
+    for _ in range(sample_size):
         t0 = time.perf_counter()
         # Light synthetic distance calculation + matrix multiplication
         p1 = (12.9352 + random.uniform(-0.02, 0.02), 77.6245 + random.uniform(-0.02, 0.02))
@@ -144,7 +120,8 @@ async def run_live_stress_test(
     avg_latency = round(sum(latencies) / n, 4)
 
     return {
-        "sample_size": sample_size,
+        "benchmark": "haversine distance micro-benchmark (pure Python, in-process)",
+        "requested_sample_size": sample_size,
         "iterations_evaluated": n,
         "latency_percentiles_ms": {
             "p50": p50,
@@ -153,5 +130,5 @@ async def run_live_stress_test(
             "mean": avg_latency
         },
         "throughput_ops_per_second": round(1000.0 / max(avg_latency, 0.0001), 2),
-        "status": "PASSING_HIGH_THROUGHPUT"
+        "note": "Times one distance calculation; it is not an API or load-test latency.",
     }
