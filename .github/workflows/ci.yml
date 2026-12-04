@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ENVIRONMENT: testing
-      DATABASE_URL: sqlite+aiosqlite:///:memory:
+      DATABASE_URL: "sqlite+aiosqlite:///:memory:"
       MLFLOW_ENABLE_TRACKING: "False"
       SEED_DEMO_DATA: "False"
 
@@ -31,7 +31,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r backend/requirements/base.txt
           pip install -r backend/requirements/ml.txt
-          pip install pytest httpx flake8
+          pip install "pytest>=8" "pytest-asyncio==0.26.0" httpx flake8
 
       - name: Create ephemeral test secrets
         run: |
@@ -39,14 +39,19 @@ jobs:
           echo "ENCRYPTION_KEY=$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" >> "$GITHUB_ENV"
           echo "INBOUND_WEBHOOK_SECRET=$(python -c 'import secrets; print(secrets.token_urlsafe(48))')" >> "$GITHUB_ENV"
 
-      - name: Verify fresh isolated migrations
-        run: ALEMBIC_DATABASE_URL=sqlite+aiosqlite:///./migration_test.db python -m alembic -c alembic.ini upgrade head
+      - name: Verify migrations apply, roll back and re-apply
+        env:
+          ALEMBIC_DATABASE_URL: sqlite+aiosqlite:///./migration_test.db
+        run: |
+          python -m alembic -c alembic.ini upgrade head
+          python -m alembic -c alembic.ini downgrade 007_product_batch_ownership
+          python -m alembic -c alembic.ini upgrade head
 
       - name: Lint backend syntax and undefined names
-        run: flake8 backend --count --select=E9,F63,F7,F82 --show-source --statistics
+        run: flake8 backend loadtest --count --select=E9,F63,F7,F82 --show-source --statistics
 
-      - name: Run validated backend unit contracts
-        run: python -m pytest backend/tests/unit -q --tb=short
+      - name: Run the backend test suite
+        run: python -m pytest backend/tests -q --tb=short
 
   frontend-build:
     name: Frontend Vitest & Vite Production Build
@@ -56,10 +61,10 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js 20
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 

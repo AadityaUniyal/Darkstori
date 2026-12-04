@@ -240,3 +240,7 @@ backup/
 mlruns/
 dist/
 .vercel/
+
+# Public evaluation datasets (downloaded by the user, never committed)
+data/external/**/*.parquet
+.wip-backup/
