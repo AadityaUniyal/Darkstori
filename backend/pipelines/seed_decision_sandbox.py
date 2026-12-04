@@ -88,7 +88,7 @@ async def seed(seed_value: int = 7) -> dict:
     await init_db()
     clear_current_tenant_id()
     rng = random.Random(seed_value)
-    now_local, now_utc = datetime.now(), outbox.utcnow()
+    now_utc = outbox.utcnow()  # every stored time is naive UTC
     summary = {}
     async with AsyncSessionLocal() as db:
         for code, (name, policy, lat, lon, items) in CATALOG.items():
@@ -113,8 +113,8 @@ async def seed(seed_value: int = 7) -> dict:
                 batch = ProductBatch(
                     store_id=store.id, organization_id=None, product_name=product, category=category,
                     quantity=quantity, base_price=price, current_price=price, discount_rate=0.0,
-                    freshness_score=freshness, arrival_time=now_local - timedelta(hours=24),
-                    expiry_time=now_local + timedelta(hours=hours), qr_code_hash=f"{code}-{product}"[:100],
+                    freshness_score=freshness, arrival_time=now_utc - timedelta(hours=24),
+                    expiry_time=now_utc + timedelta(hours=hours), qr_code_hash=f"{code}-{product}"[:100],
                     source_updated_at=now_utc,
                 )
                 db.add(batch)

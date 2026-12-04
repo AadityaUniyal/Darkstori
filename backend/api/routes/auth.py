@@ -269,7 +269,7 @@ async def _refresh_public_sandbox(db: AsyncSession) -> None:
         .where(DarkStore.organization_id.is_(None), DarkStore.source == "sandbox_seed")
     )
     # Seeded batches "arrived" 24 h before the seed ran.
-    if newest is not None and datetime.now() - (newest + timedelta(hours=24)) < SANDBOX_MAX_AGE:
+    if newest is not None and datetime.now(timezone.utc).replace(tzinfo=None) - (newest + timedelta(hours=24)) < SANDBOX_MAX_AGE:
         return
     try:
         logger.info("Public sandbox is stale or empty; reseeding: %s", await seed_sandbox())

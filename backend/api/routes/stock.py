@@ -18,6 +18,7 @@ from backend.core.security import verify_token
 from backend.database.connection import get_db
 from backend.database.models.models import DarkStore, ProductBatch, StockLedger
 from backend.services import stock_ledger
+from backend.services.outbox import utcnow
 
 router = APIRouter()
 
@@ -76,7 +77,7 @@ async def list_stock(
         query = query.where(func.lower(DarkStore.city) == func.lower(city))
     rows = (await db.execute(query)).all()
     stats = await _ledger_stats(db, [batch.id for batch, _ in rows])
-    now = datetime.now()
+    now = utcnow()  # batch times are naive UTC
     batches = [
         _batch_view(batch, store, *stats.get(batch.id, (None, None)), now) for batch, store in rows
     ]
@@ -128,6 +129,6 @@ async def batch_movements(
     movements.reverse()
     last = movements[0]["occurred_at"] if movements else None
     return {
-        "batch": _batch_view(batch, store, balance if entries else None, last, datetime.now()),
+        "batch": _batch_view(batch, store, balance if entries else None, last, utcnow()),
         "movements": movements,
     }

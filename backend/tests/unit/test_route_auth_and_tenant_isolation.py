@@ -174,7 +174,7 @@ async def _seed_two_tenants():
         batch = ProductBatch(
             organization_id=victim.id, store_id=store.id, product_name=f"Milk-{tag}",
             category="Dairy", base_price=100.0, current_price=100.0, quantity=10,
-            freshness_score=0.3, expiry_time=datetime.now() + timedelta(hours=5),
+            freshness_score=0.3, expiry_time=datetime.utcnow() + timedelta(hours=5),
         )
         db.add(batch)
         await db.commit()
@@ -244,7 +244,7 @@ async def test_rows_created_outside_a_request_inherit_their_store_org():
         )).scalar_one()
         batch = ProductBatch(
             store_id=store_id, product_name="Curd", category="Dairy", base_price=40.0,
-            current_price=40.0, expiry_time=datetime.now() + timedelta(hours=10),
+            current_price=40.0, expiry_time=datetime.utcnow() + timedelta(hours=10),
         )
         db.add(batch)
         await db.commit()
@@ -263,7 +263,7 @@ async def test_tenant_cannot_commit_a_row_against_another_orgs_store():
         async with AsyncSessionLocal() as db:
             db.add(ProductBatch(
                 store_id=store_id, product_name="Planted", category="Dairy", base_price=1.0,
-                current_price=1.0, expiry_time=datetime.now() + timedelta(hours=10),
+                current_price=1.0, expiry_time=datetime.utcnow() + timedelta(hours=10),
             ))
             with pytest.raises(PermissionError):
                 await db.commit()

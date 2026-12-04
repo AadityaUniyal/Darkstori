@@ -79,7 +79,7 @@ async def _seed(freshness: float = 0.4, hours_to_expiry: float = 6.0):
         batch = ProductBatch(
             store_id=store.id, product_name=f"Paneer-{tag}", category="Dairy",
             quantity=20, base_price=100.0, current_price=100.0, discount_rate=0.0,
-            freshness_score=freshness, expiry_time=datetime.now() + timedelta(hours=hours_to_expiry),
+            freshness_score=freshness, expiry_time=datetime.utcnow() + timedelta(hours=hours_to_expiry),
         )
         db.add(batch)
         await db.commit()

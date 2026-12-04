@@ -278,7 +278,7 @@ async def get_decision_queue(
     payload: dict = Depends(verify_token),
 ):
     """List near-expiry batches and batches awaiting an outcome, with their decision state."""
-    now = datetime.now()
+    now = outbox.utcnow()  # batch times are naive UTC
     awaiting_outcome = select(MarkdownDecision.batch_id).where(MarkdownDecision.state == "applied")
     rows = (await db.execute(
         select(ProductBatch, DarkStore)
@@ -463,7 +463,7 @@ async def apply_recommendation(
     decision = await _load_decision(db, batch.id, recommendation_id)
     new_state = _transition(decision, "apply")
 
-    now = datetime.now()
+    now = outbox.utcnow()
     if batch.expiry_time <= now or batch.quantity <= 0:
         raise HTTPException(status_code=409, detail="Batch is expired or has no remaining quantity")
     if (batch.expiry_time - now).total_seconds() > MAX_ACTION_WINDOW_HOURS * 3600:
