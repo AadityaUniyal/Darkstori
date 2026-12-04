@@ -12,11 +12,11 @@ from sqlalchemy.pool import QueuePool
 
 logger = logging.getLogger("darkstor.database")
 
-# Load Database URL from environment
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "postgresql://neondb_owner:npg_roH2CA1qBcIU@ep-orange-field-amzn4w4x-pooler.c-5.us-east-1.aws.neon.tech/neondb?sslmode=require"
-)
+# Load Database URL from environment. There is deliberately no fallback:
+# credentials must never live in source control.
+DATABASE_URL = os.getenv("DATABASE_URL")
+if not DATABASE_URL:
+    raise RuntimeError("DATABASE_URL is not set; export it before running database scripts.")
 
 # Standardize URL for SQLAlchemy
 if DATABASE_URL.startswith("postgres://"):

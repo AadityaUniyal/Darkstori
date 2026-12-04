@@ -114,6 +114,9 @@ class UserOut(BaseModel):
     city: Optional[str] = None
 
 
+DEMO_EMAIL_DOMAIN = "@darkstor.demo"
+
+
 class DemoLoginRequest(BaseModel):
     role: str = "director"
     email: Optional[str] = None
@@ -278,9 +281,16 @@ async def demo_login(
     requested_role = role_aliases.get(requested_role, requested_role)
     if requested_role not in allowed_demo_roles and req.role.strip().lower() not in allowed_demo_roles:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Unsupported demo persona")
-    demo_email = req.email or f"{req.persona_id or req.role}@darkstor.demo"
+    demo_email = (req.email or f"{req.persona_id or req.role}@darkstor.demo").strip().lower()
+    # Only fixture accounts: otherwise this endpoint would mint a token for (and
+    # re-role) any real user whose email the caller knows.
+    if not demo_email.endswith(DEMO_EMAIL_DOMAIN) or "@" in demo_email[: -len(DEMO_EMAIL_DOMAIN)]:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail=f"Demo accounts must use the {DEMO_EMAIL_DOMAIN} domain")
     result = await db.execute(select(User).where(User.email == demo_email))
     user = result.scalar_one_or_none()
+    if user is not None and user.organization_id is not None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not a demo account")
     if not user:
         user = User(
             email=demo_email,
