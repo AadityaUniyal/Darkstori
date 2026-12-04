@@ -31,7 +31,8 @@ def upgrade() -> None:
     if not present_event_tables:
         return
 
-    op.execute("CREATE EXTENSION IF NOT EXISTS postgis")
+    # No PostGIS: nothing uses spatial types, and requiring the extension made the
+    # migration fail on stock PostgreSQL images.
     if "pincode_coverage" in tables:
         op.execute("ALTER TABLE pincode_coverage DROP CONSTRAINT IF EXISTS check_coverage")
     op.execute("""
