@@ -77,8 +77,8 @@ function Hero() {
               Batches near expiry come in from your stock system. Each gets a suggested price and the reason for it. The manager applies or dismisses it in one tap, the price goes to your storefront, and the outcome is recorded so the next price is better.
             </p>
             <div className="flex flex-wrap gap-3">
-              <Link to="/login" className="inline-flex h-12 items-center gap-2 border border-ink-950 bg-sticker-400 px-6 text-sm font-bold text-ink-950 shadow-label transition-transform hover:-translate-x-px hover:-translate-y-px active:translate-x-0.5 active:translate-y-0.5 active:shadow-none">
-                Open tonight’s queue <ArrowRight size={16} />
+              <Link to="/login?mode=demo" className="inline-flex h-12 items-center gap-2 border border-ink-950 bg-sticker-400 px-6 text-sm font-bold text-ink-950 shadow-label transition-transform hover:-translate-x-px hover:-translate-y-px active:translate-x-0.5 active:translate-y-0.5 active:shadow-none">
+                Try the sandbox <ArrowRight size={16} />
               </Link>
               <a href="#tonight" className="inline-flex h-12 items-center gap-2 border border-foreground px-6 text-sm font-semibold transition-colors hover:bg-foreground hover:text-background">
                 Watch one evening
@@ -345,7 +345,7 @@ function Evidence() {
 function Close() {
   return (
     <section className="border-t border-foreground">
-      <Link to="/login" className="group block">
+      <Link to="/login?mode=demo" className="group block">
         <div className="mx-auto flex max-w-[1440px] items-end justify-between gap-6 px-5 py-20 transition-colors duration-300 group-hover:bg-sticker-400 group-hover:text-ink-950 md:px-8">
           <p className="font-sign text-[clamp(3.5rem,10vw,10rem)] font-black uppercase leading-[0.85]">
             Price it<br />before midnight
