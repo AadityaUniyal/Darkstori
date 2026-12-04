@@ -3,24 +3,24 @@
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  background: var(--color-bg);
-  padding-top: var(--navbar-height, 52px); /* Space for streamlined 52px Navbar */
+  background: var(--color-bg, #09090b);
+  padding-top: var(--navbar-height, 56px);
   overflow-x: hidden;
 }
 
 .app-container {
   display: flex;
   flex: 1;
-  min-height: calc(100vh - var(--navbar-height, 52px));
-  min-height: calc(100dvh - var(--navbar-height, 52px));
+  min-height: calc(100vh - var(--navbar-height, 56px));
+  min-height: calc(100dvh - var(--navbar-height, 56px));
   position: relative;
   width: 100%;
 }
 
 .main-content {
   flex: 1;
-  padding: 1.25rem 1.5rem 3.5rem 1.5rem;
-  background: var(--color-bg);
+  padding: 1.5rem 2rem 4rem 2rem;
+  background: var(--color-bg, #09090b);
   transition: background var(--transition-base);
   min-width: 0;
   overflow-y: auto;
@@ -28,20 +28,20 @@
   width: 100%;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
 }
 
 .page-shell {
   position: relative;
   min-height: 100%;
   width: 100%;
-  max-width: 1440px;
+  max-width: 1360px;
   margin: 0 auto;
 }
 
 .darkstor-feature-page {
   width: 100%;
-  max-width: 1400px;
+  max-width: 1360px;
   margin: 0 auto;
   position: relative;
 }

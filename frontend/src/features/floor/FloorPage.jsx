@@ -87,69 +87,67 @@ export default function FloorPage() {
 
   return (
     <div className="darkstor-feature-page p-4 sm:p-6 max-w-7xl mx-auto space-y-6 sm:space-y-8">
-      {/* 1. SCROLLABLE FEATURE HEADER */}
-      <div className="feature-header-banner p-6 rounded-2xl bg-white/[0.02] border border-white/10 relative overflow-hidden backdrop-blur-xl">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
+      {/* 1. FEATURE HEADER */}
+      <div className="feature-header-banner p-6 rounded-xl bg-zinc-900/40 border border-zinc-800/80 relative overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
           <div>
-            <div className="flex items-center gap-3 mb-2">
-              <span className="p-2 rounded-lg bg-purple-500/10 text-purple-400 border border-purple-500/20 shadow-sm">
-                <Layers className="w-5 h-5" />
+            <div className="flex items-center gap-2 mb-2">
+              <span className="p-1.5 rounded-md bg-purple-500/10 text-purple-400 border border-purple-500/20">
+                <Layers className="w-4 h-4" />
               </span>
-              <span className="text-xs font-bold uppercase tracking-widest text-purple-400">
-                Inside-The-4-Walls Micro-WMS
+              <span className="text-xs font-semibold uppercase tracking-wider text-purple-400">
+                Store Operations
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                {activeCity || 'Bangalore'} Pod
+              <span className="px-2 py-0.5 rounded text-[11px] font-mono bg-zinc-800 text-zinc-300">
+                {activeCity || 'Bangalore'}
               </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              Micro-Warehouse Digital Twin & Single-Pass TSP Slotting
+            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+              Store Floor Layout & Aisle Slotting
             </h1>
-            <p className="text-sm text-white/60 mt-1 max-w-3xl leading-relaxed">
-              Real-time 2D spatial layout optimizer. Maps SKU velocity into eye-level "Golden Zone" racks and solves the
-              picker Traveling Salesperson Problem (TSP) to compress pick-to-bag cycles from 110s down to sub-45s.
+            <p className="text-sm text-zinc-400 mt-1 max-w-2xl leading-relaxed">
+              Organize high-velocity SKUs into accessible zones and optimize picker walking paths across micro-warehouse aisles.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
-              onClick={() => { setRouteOptimizerOpen(true); floorAudio.click(); }}
-              className="px-4 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-bold text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer"
+              onClick={() => setRouteOptimizerOpen(true)}
+              className="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-xs font-medium transition-all flex items-center gap-2 cursor-pointer"
             >
-              <Compass className="w-4 h-4 text-emerald-400" />
-              <span>Algorithmic 2-Opt Pick Optimizer</span>
+              <Compass className="w-3.5 h-3.5 text-zinc-400" />
+              <span>Route Optimizer</span>
             </button>
 
             <button
               onClick={handleRunSimulatedAnnealing}
               disabled={optimizing}
-              className="px-4 py-2.5 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/40 font-bold text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              className="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-xs font-medium transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >
-              <Cpu className={`w-4 h-4 text-purple-400 ${optimizing ? 'animate-spin' : ''}`} />
-              <span>{optimizing ? 'Reslotting Annealing...' : 'Thermodynamic Reslotting'}</span>
+              <Cpu className={`w-3.5 h-3.5 text-purple-400 ${optimizing ? 'animate-spin' : ''}`} />
+              <span>{optimizing ? 'Optimizing...' : 'Optimize Slots'}</span>
             </button>
 
             <button
               onClick={handleSaveLayout}
-              className="px-4 py-2.5 rounded-xl bg-purple-500 hover:bg-purple-600 text-white font-bold text-xs transition-all shadow-lg shadow-purple-500/25 flex items-center gap-2 cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-black font-semibold text-xs transition-all shadow-sm flex items-center gap-2 cursor-pointer"
             >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Commit Layout to DB</span>
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>Save Layout</span>
             </button>
           </div>
         </div>
 
         {/* Live Operational Context Bar */}
-        <div className="mt-6 pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs text-white/70">
+        <div className="mt-5 pt-3 border-t border-zinc-800/60 flex flex-wrap items-center justify-between gap-3 text-xs text-zinc-400">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>Target Pod: <strong className="text-white">{selectedHub}</strong></span>
+            <span className="w-2 h-2 rounded-full bg-emerald-400" />
+            <span>Store: <strong className="text-zinc-200">{selectedHub}</strong></span>
           </div>
-          <div className="flex items-center gap-4 font-mono text-[11px]">
-            <span>Walking Distance: <strong className="text-purple-400">{pickerWalkingMeters}m</strong> (was 92m)</span>
-            <span>Avg Pick Time: <strong className="text-emerald-400">{pickSeconds}s</strong> / order</span>
-            <span>Aisle Congestion: <strong className="text-white">{congestionScore}%</strong></span>
+          <div className="flex items-center gap-4 text-xs">
+            <span>Walking Distance: <strong className="text-zinc-200">{pickerWalkingMeters}m</strong></span>
+            <span>Avg Pick Time: <strong className="text-emerald-400">{pickSeconds}s</strong></span>
+            <span>Aisle Congestion: <strong className="text-zinc-200">{congestionScore}%</strong></span>
           </div>
         </div>
       </div>

@@ -15,8 +15,9 @@ describe('Navigation and Sidebar Component Tests', () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText('Pan-India Geo-Directory')).toBeInTheDocument();
-    expect(screen.getByText('Metro NOC & Pod Mesh')).toBeInTheDocument();
+    // Mock-only pages (directory, NOC, holodeck) were removed; their links must not return.
+    expect(screen.queryByText('Pan-India Geo-Directory')).not.toBeInTheDocument();
+    expect(screen.queryByText('Metro NOC & Pod Mesh')).not.toBeInTheDocument();
     expect(screen.getByText('Catchment & Expansion')).toBeInTheDocument();
     expect(screen.getByText(/Demand & (Inbound Dock|Replenishment)/i)).toBeInTheDocument();
     expect(screen.getByText('Floor Twin & Heatmap')).toBeInTheDocument();

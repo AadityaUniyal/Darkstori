@@ -18,11 +18,9 @@ const CompetitorPage = lazy(() => import('./features/competitor/CompetitorPage')
 const PlaybooksPage  = lazy(() => import('./features/playbooks/PlaybooksPage'));
 const EconomicsPage  = lazy(() => import('./features/economics/EconomicsPage'));
 const VisionPage     = lazy(() => import('./features/vision/VisionPage'));
-const NocPage        = lazy(() => import('./features/noc/NocPage'));
 const PickerTerminalPage = lazy(() => import('./features/terminal/PickerTerminalPage'));
-const PanIndiaDirectoryPage = lazy(() => import('./features/directory/PanIndiaDirectoryPage'));
-const HolodeckPage   = lazy(() => import('./features/holodeck/HolodeckPage'));
 const BenchmarksPage = lazy(() => import('./features/benchmarks/BenchmarksPage'));
+const DecisionsPage  = lazy(() => import('./features/decisions/DecisionsPage'));
 
 import Navbar from './components/Navbar';
 import Sidebar from './components/Sidebar';
@@ -40,7 +38,6 @@ import { RoleProvider } from './context/RoleContext';
 import { ThemeProvider } from './components/theme-provider';
 import { Toaster } from 'sonner';
 
-import GradientMesh from './components/GradientMesh';
 import './App.css';
 
 const queryClient = new QueryClient({
@@ -55,16 +52,14 @@ const queryClient = new QueryClient({
 });
 
 const pageVariants = {
-  initial: { opacity: 0, y: 8 },
+  initial: { opacity: 0 },
   animate: {
     opacity: 1,
-    y: 0,
-    transition: { duration: 0.3, ease: [0.16, 1, 0.3, 1] },
+    transition: { duration: 0.16, ease: 'easeOut' },
   },
   exit: {
     opacity: 0,
-    y: -4,
-    transition: { duration: 0.15, ease: [0.16, 1, 0.3, 1] },
+    transition: { duration: 0.1, ease: 'easeIn' },
   },
 };
 
@@ -76,7 +71,7 @@ function AnimatedPage({ children }) {
       initial={prefersReducedMotion ? false : 'initial'}
       animate={prefersReducedMotion ? undefined : 'animate'}
       exit={prefersReducedMotion ? undefined : 'exit'}
-      className="w-full flex-1 flex flex-col items-center"
+      className="w-full flex-1 flex flex-col"
     >
       {children}
     </motion.div>
@@ -97,15 +92,6 @@ function AppContent() {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault();
         setCommandPaletteOpen((prev) => !prev);
-      } else if ((e.metaKey || e.ctrlKey) && e.key === '1') {
-        e.preventDefault();
-        setRole('executive');
-      } else if ((e.metaKey || e.ctrlKey) && e.key === '2') {
-        e.preventDefault();
-        setRole('store-gm');
-      } else if ((e.metaKey || e.ctrlKey) && e.key === '3') {
-        e.preventDefault();
-        setRole('fleet-commander');
       } else if (e.key === '?' && !['INPUT', 'TEXTAREA'].includes(e.target.tagName)) {
         e.preventDefault();
         setShortcutsOpen((prev) => !prev);
@@ -178,9 +164,6 @@ function AppContent() {
             <AnimatePresence mode="wait">
               <Routes location={location} key={location.pathname}>
                 {/* 8 Dedicated Flagship Features + NOC, Terminal & Pan-India Directory */}
-                <Route path="/directory"   element={<PrivateRoute><AnimatedPage><PanIndiaDirectoryPage /></AnimatedPage></PrivateRoute>} />
-                <Route path="/noc"         element={<PrivateRoute><AnimatedPage><NocPage /></AnimatedPage></PrivateRoute>} />
-                <Route path="/holodeck"    element={<PrivateRoute><AnimatedPage><HolodeckPage /></AnimatedPage></PrivateRoute>} />
                 <Route path="/terminal"    element={<PrivateRoute><AnimatedPage><PickerTerminalPage /></AnimatedPage></PrivateRoute>} />
                 <Route path="/expansion"   element={<PrivateRoute><AnimatedPage><ExpansionPage /></AnimatedPage></PrivateRoute>} />
                 <Route path="/inventory"   element={<PrivateRoute><AnimatedPage><InventoryPage /></AnimatedPage></PrivateRoute>} />
@@ -191,9 +174,14 @@ function AppContent() {
                 <Route path="/economics"   element={<PrivateRoute><AnimatedPage><EconomicsPage /></AnimatedPage></PrivateRoute>} />
                 <Route path="/vision"      element={<PrivateRoute><AnimatedPage><VisionPage /></AnimatedPage></PrivateRoute>} />
                 <Route path="/benchmarks"  element={<PrivateRoute><AnimatedPage><BenchmarksPage /></AnimatedPage></PrivateRoute>} />
+                <Route path="/decisions"   element={<PrivateRoute><AnimatedPage><DecisionsPage /></AnimatedPage></PrivateRoute>} />
 
                 {/* Seamless Legacy Workspaces & Aliases */}
-                <Route path="/dashboard"     element={<Navigate to="/expansion" replace />} />
+                <Route path="/dashboard"     element={<Navigate to="/decisions" replace />} />
+                {/* Removed pages that showed only fabricated data. */}
+                <Route path="/directory"     element={<Navigate to="/expansion" replace />} />
+                <Route path="/noc"           element={<Navigate to="/expansion" replace />} />
+                <Route path="/holodeck"      element={<Navigate to="/expansion" replace />} />
                 <Route path="/cockpit"       element={<Navigate to="/expansion" replace />} />
                 <Route path="/network"       element={<Navigate to="/dispatch" replace />} />
                 <Route path="/vision-pack"   element={<Navigate to="/vision" replace />} />
@@ -218,7 +206,6 @@ function AppContent() {
 function App() {
   return (
     <ThemeProvider defaultTheme="dark" storageKey="darkstor-ui-theme">
-      <GradientMesh />
       <QueryClientProvider client={queryClient}>
         <ErrorBoundary>
           <CityProvider>

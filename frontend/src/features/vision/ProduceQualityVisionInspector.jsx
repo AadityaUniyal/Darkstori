@@ -352,7 +352,8 @@ export default function ProduceQualityVisionInspector() {
         snapshot_image_url: analysisResult.snapshotBase64 || "https://darkstor.io/snapshots/default.jpg"
       });
 
-      const passportCode = passportRes?.passport_qr || `FPASS-${selectedProduce.id}-${randHex}`;
+      if (!passportRes?.passport_qr) throw new Error('No passport id returned');
+      const passportCode = passportRes.passport_qr;
       setFreshnessPassport({
         code: passportCode,
         snapshotHash: passportRes?.snapshot_hash,
@@ -360,17 +361,11 @@ export default function ProduceQualityVisionInspector() {
       });
 
       floorAudio.playDispatchSuccess();
-      toast.success(`Cryptographic Passport ${passportCode} committed to Neon DB! Ready for consumer QR scan.`);
+      toast.success(`Passport ${passportCode} saved and ready for QR verification.`);
     } catch (err) {
-      const errBytes = new Uint8Array(4);
-      crypto.getRandomValues(errBytes);
-      const errHex = Array.from(errBytes, b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-      const fallbackCode = `FPASS-${selectedProduce.id}-${errHex}`;
-      setFreshnessPassport({
-        code: fallbackCode,
-        ...analysisResult
-      });
-      toast.success(`Freshness Passport stamped locally (${fallbackCode}).`);
+      // A locally invented code would fail public verification, so issue none.
+      setFreshnessPassport(null);
+      toast.error('Passport was not saved, so no QR was issued. Try again.');
     } finally {
       setIsCommittingPassport(false);
     }

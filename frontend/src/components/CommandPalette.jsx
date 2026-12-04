@@ -102,13 +102,11 @@ export default function CommandPalette({ isOpen, onClose }) {
     { id: 'nav-inv', type: 'Navigation', icon: Package, title: 'Demand & Inbound Receiving Dock (GRN)', subtitle: 'Feature 02: Micro-replenishment, wholesale truck intake & debit notes', action: () => navigate('/inventory') },
     { id: 'nav-floor', type: 'Navigation', icon: LayoutDashboard, title: 'Micro-Warehouse Floor Twin & TSP Heatmap', subtitle: 'Feature 03: 2D Aisle digital twin, congestion-free pick paths & slotting', action: () => navigate('/floor') },
     { id: 'nav-dispatch', type: 'Navigation', icon: Zap, title: 'Dispatch Swarm & COD Cash Vault', subtitle: 'Feature 04: Clarke-Wright batching, corridor weather throttles & cash register', action: () => navigate('/dispatch') },
-    { id: 'nav-comp', type: 'Navigation', icon: BarChart2, title: 'Competitor Intelligence Radar', subtitle: 'Feature 05: Real-time price tracking across Blinkit, Zepto & Instamart', action: () => navigate('/competitor') },
+    { id: 'nav-comp', type: 'Navigation', icon: BarChart2, title: 'Competitor Intelligence Radar', subtitle: 'Feature 05: Compare competitor prices you have recorded', action: () => navigate('/competitor') },
     { id: 'nav-playbooks', type: 'Navigation', icon: Workflow, title: 'Disruption & Incident Playbooks', subtitle: 'Feature 06: IoT cold-chain alerts, flash flood containment & geofence contraction', action: () => navigate('/playbooks') },
     { id: 'nav-econ', type: 'Navigation', icon: TrendingUp, title: 'EBITDA Waterfall & Executive Board Dossier', subtitle: 'Feature 07: Single-store unit economics & 8-pod portfolio rollup PDF', action: () => navigate('/economics') },
-    { id: 'nav-vision', type: 'Navigation', icon: Eye, title: 'Vision Packing Station & WebSerial Scale', subtitle: 'Feature 08: Client YOLOv8 optical QA, USB scale delta & Quality Passports', action: () => navigate('/vision') },
+    { id: 'nav-vision', type: 'Navigation', icon: Eye, title: 'Vision Packing Station & WebSerial Scale', subtitle: 'Feature 08: Camera colour check, USB scale weight delta & Quality Passports', action: () => navigate('/vision') },
     { id: 'nav-terminal', type: 'Navigation', icon: Smartphone, title: 'Handheld Picker Mobile PWA', subtitle: 'HHT Terminal: Multi-order wave picking into color-coded totes with Web Audio', action: () => navigate('/terminal') },
-    { id: 'nav-noc', type: 'Navigation', icon: Activity, title: 'Metro NOC & Pod Mesh Radar', subtitle: 'Supervisory overview of store pods, health telemetry and live feeds', action: () => navigate('/noc') },
-    { id: 'nav-directory', type: 'Navigation', icon: MapPin, title: 'Pan-India Geo-Directory', subtitle: 'Catalog of 4,500+ Indian dark stores across tier-1 & tier-2 metros', action: () => navigate('/directory') },
     { id: 'nav-dispute', type: 'Navigation', icon: ShieldCheck, title: 'Proof-of-Pack Public Verification', subtitle: 'Customer dispute passport verification portal', action: () => navigate('/verify') },
 
     // City Quick Switch

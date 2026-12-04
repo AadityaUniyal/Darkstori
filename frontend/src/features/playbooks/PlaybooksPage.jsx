@@ -1,3 +1,4 @@
+import { SimulationNotice } from '../../components/ui/simulation-notice';
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -118,6 +119,9 @@ export default function PlaybooksPage() {
 
   return (
     <div className="darkstor-feature-page p-4 sm:p-6 max-w-7xl mx-auto space-y-6 sm:space-y-8">
+      <SimulationNotice>
+        The playbooks, incidents and logs on this page are hardcoded examples. Triggering one only shows a notification; no store, rider or geofence is changed.
+      </SimulationNotice>
       {/* 1. SCROLLABLE FEATURE HEADER */}
       <div className="feature-header-banner p-6 rounded-2xl bg-white/[0.02] border border-white/10 relative overflow-hidden backdrop-blur-xl">
         <div className="absolute top-0 right-0 w-96 h-96 bg-red-500/10 rounded-full blur-3xl pointer-events-none" />

@@ -10,7 +10,7 @@ class FloorFeedbackEngine {
   constructor() {
     this.audioCtx = null;
     const saved = typeof window !== 'undefined' ? localStorage.getItem('darkstor_audio_profile') : null;
-    this.profile = saved || 'warehouse';
+    this.profile = saved || 'silent';
     this.listeners = new Set();
   }
 

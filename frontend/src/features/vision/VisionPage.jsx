@@ -1,3 +1,4 @@
+import { SimulationNotice } from '../../components/ui/simulation-notice';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -65,12 +66,6 @@ export default function VisionPage() {
   const isWeightValid = Math.abs(weightDelta) <= 15; // 15g tolerance
 
   const handleIssuePassport = async () => {
-    floorAudio.playSuccessPick();
-    const fallbackBuf = new Uint8Array(4);
-    crypto.getRandomValues(fallbackBuf);
-    const fallbackHex = Array.from(fallbackBuf, b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-    const fallbackQr = `PASSPORT-DKS-${fallbackHex}`;
-
     try {
       const res = await api.commitPackingPassport({
         order_id: orderId,
@@ -91,14 +86,15 @@ export default function VisionPage() {
         snapshot_image_url: 'https://darkstor.io/snapshots/dock-verified.jpg'
       });
 
-      const stampedQr = res?.passport_qr || fallbackQr;
-      setActivePassportQr(stampedQr);
+      if (!res?.passport_qr) throw new Error('No passport id returned');
+      floorAudio.playSuccessPick();
+      setActivePassportQr(res.passport_qr);
       setPassportModalOpen(true);
-      toast.success(`Zero-Defect Quality Passport ${stampedQr} committed to Neon DB!`);
-    } catch (err) {
-      setActivePassportQr(fallbackQr);
-      setPassportModalOpen(true);
-      toast.success(`Zero-Defect Quality Passport ${fallbackQr} generated locally.`);
+      toast.success(`Passport ${res.passport_qr} saved.`);
+    } catch {
+      // A locally invented QR would fail public verification, so issue none.
+      floorAudio.playErrorMismatch();
+      toast.error('Passport was not saved, so no QR was issued. Try again.');
     }
   };
 
@@ -109,6 +105,9 @@ export default function VisionPage() {
 
   return (
     <div className="darkstor-feature-page p-4 sm:p-6 max-w-7xl mx-auto space-y-6 sm:space-y-8">
+      <SimulationNotice>
+        Item detection on this page is simulated; no vision model runs. The weight is real only when a USB scale is connected, and freshness values are not measured.
+      </SimulationNotice>
       {/* 1. SCROLLABLE FEATURE HEADER */}
       <div className="feature-header-banner p-6 rounded-2xl bg-white/[0.02] border border-white/10 relative overflow-hidden backdrop-blur-xl">
         <div className="absolute top-0 right-0 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -130,7 +129,7 @@ export default function VisionPage() {
             </h1>
             <p className="text-sm text-white/60 max-w-3xl mt-1 leading-relaxed">
               Eradicates missing-item customer disputes and guarantees zero-defect bagging before rider dispatch.
-              Reconciles client-side YOLOv8 optical SKU detection with direct <code className="text-purple-300 font-mono">WebSerial</code> digital scales to stamp a tamper-proof digital passport.
+              Reconciles the expected bag contents with direct <code className="text-purple-300 font-mono">WebSerial</code> digital scales and records a passport customers can verify by QR.
             </p>
           </div>
 
@@ -173,7 +172,7 @@ export default function VisionPage() {
           <div className="mt-5 p-4 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-start gap-3 text-xs text-purple-200">
             <Info className="w-4 h-4 mt-0.5 shrink-0 text-purple-400" />
             <div>
-              <strong>Quality Assurance Workflow:</strong> When an order bag is placed under the overhead camera, DarkStori's YOLOv8 model detects item shapes and counts. Combined with the digital weight scale (tolerance ±15g), clicking "Issue Quality Passport" generates a verifiable cryptographic receipt for the customer.
+              <strong>Quality Assurance Workflow:</strong> When an order bag is checked, the expected items are confirmed (detection is simulated on this page). Combined with the digital weight scale (tolerance ±15g), clicking "Issue Quality Passport" generates a verifiable cryptographic receipt for the customer.
             </div>
           </div>
         )}
@@ -227,7 +226,7 @@ export default function VisionPage() {
             <Camera className="w-4 h-4 text-purple-400" />
           </div>
           <div className="text-2xl font-black text-white font-mono">99.4%</div>
-          <div className="text-[11px] text-purple-300 mt-1">YOLOv8 Edge Model 60 FPS</div>
+          <div className="text-[11px] text-purple-300 mt-1">Detection simulated</div>
         </motion.div>
 
         <motion.div whileHover={{ y: -2 }} className="kpi-card p-5 rounded-2xl bg-white/[0.02] border border-white/10">
@@ -460,7 +459,7 @@ export default function VisionPage() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-white/50">OPTICAL AUDIT:</span>
-                  <span className="text-emerald-400">3/3 SKUs VERIFIED (YOLOv8)</span>
+                  <span className="text-emerald-400">3/3 SKUs CONFIRMED (simulated)</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-white/50">WEIGHT STAMP:</span>

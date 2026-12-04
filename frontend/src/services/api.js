@@ -33,6 +33,21 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
+// Some feature pages still call the bare `axios` export with relative
+// `/api/...` URLs. Every backend write route now requires a bearer token, so
+// attach it here too — only for same-origin API paths, so the token is never
+// sent to a third-party host. Remove once those pages migrate to `apiClient`.
+export const attachTokenToSameOriginApi = (config) => {
+  const token = localStorage.getItem('auth_token');
+  const url = typeof config.url === 'string' ? config.url : '';
+  if (token && url.startsWith('/api/') && !config.headers?.Authorization) {
+    config.headers = config.headers || {};
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+};
+axios.interceptors.request.use(attachTokenToSameOriginApi);
+
 // Handle 401 globally with token refresh
 let isRefreshing = false;
 let failedQueue = [];
@@ -636,10 +651,11 @@ const getDecisionImpact = async (days = 90) => {
   return response.data;
 };
 
-const applyDecisionRecommendation = async (recommendationId) => {
+const applyDecisionRecommendation = async (recommendationId, { batch_version, physical_count, shrinkage_reason } = {}) => {
   const response = await apiClient.post(
     `/api/v1/decision-loop/${encodeURIComponent(recommendationId)}/apply`,
-    {},
+    // batch_version lets the server reject the apply if the batch changed since the queue loaded.
+    { batch_version, physical_count, shrinkage_reason },
     { headers: { 'Idempotency-Key': window.crypto?.randomUUID?.() || `${Date.now()}-${recommendationId}` } },
   );
   return response.data;
@@ -661,8 +677,21 @@ const recordDecisionOutcome = async (recommendationId, outcome) => {
   return response.data;
 };
 
-const getDecisionBacktest = async (city, days = 60) => {
-  const response = await apiClient.get('/api/v1/decision-loop/backtest', { params: { city, days } });
+const getStorePolicies = async (city) => {
+  const response = await apiClient.get('/api/v1/decision-loop/policies', { params: city ? { city } : {} });
+  return response.data;
+};
+
+const setStorePolicy = async (storeId, policy) => {
+  const response = await apiClient.put(`/api/v1/decision-loop/stores/${storeId}/markdown-policy`, { policy });
+  return response.data;
+};
+
+const getPolicySimulation = async ({ elasticity = 1.5, load_factor = 1.0 } = {}) => {
+  const response = await apiClient.get('/api/v1/decision-loop/policy-simulation', {
+    params: { elasticity, load_factor },
+    timeout: 30000,
+  });
   return response.data;
 };
 
@@ -874,29 +903,14 @@ const getCompetitors = async (city = null) => {
   return all.filter((s) => s.is_competitor || s.competitor || (s.platform && s.platform.toLowerCase() !== 'darkstor'));
 };
 
-const getMlBenchmark = async () => {
-  try {
-    const response = await apiClient.get('/api/v1/ml/benchmark');
-    return response.data?.data || response.data;
-  } catch {
-    return {
-      status: 'success',
-      total_scenarios: 50,
-      target_accuracy: '85.0%+',
-      xgboost_r2: 0.8842,
-      rf_r2: 0.8615,
-      prophet_r2: 0.8540,
-      mae: 14.2,
-      rmse: 21.8,
-      benchmark_passed: true,
-      last_run_timestamp: new Date().toISOString(),
-      model_benchmarks: {
-        XGBoost: { r2_accuracy_pct: 88.42, mae_orders: 4.15, rmse_orders: 6.82, mape_error_pct: 5.41, exceeds_85pct_accuracy: true },
-        RandomForest: { r2_accuracy_pct: 86.15, mae_orders: 5.22, rmse_orders: 7.91, mape_error_pct: 6.83, exceeds_85pct_accuracy: true },
-        Prophet: { r2_accuracy_pct: 85.40, mae_orders: 6.12, rmse_orders: 8.45, mape_error_pct: 8.92, exceeds_85pct_accuracy: true }
-      }
-    };
-  }
+// Synthetic pipeline sanity check. Errors propagate so the page can say the
+// check is unavailable; there is deliberately no locally invented fallback.
+const getMlBenchmark = async (forceRefresh = false) => {
+  const response = await apiClient.get('/api/v1/ml/benchmark', {
+    params: forceRefresh ? { force_refresh: true } : undefined,
+    timeout: 60000, // trains small models on first call
+  });
+  return response.data?.data || response.data;
 };
 
 export const getRiderTelemetryStream = (city = 'Bangalore') =>
@@ -1034,7 +1048,9 @@ export const api = {
   applyDecisionRecommendation,
   recordDecisionFeedback,
   recordDecisionOutcome,
-  getDecisionBacktest,
+  getPolicySimulation,
+  getStorePolicies,
+  setStorePolicy,
   getHealthReady,
 
   // Expansion Intelligence

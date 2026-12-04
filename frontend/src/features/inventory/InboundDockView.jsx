@@ -1,3 +1,4 @@
+import { SimulationNotice } from '../../components/ui/simulation-notice';
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -140,6 +141,9 @@ export default function InboundDockView() {
 
   return (
     <div className="darkstor-inbound-dock space-y-6">
+      <SimulationNotice>
+        Purchase orders here are sample data kept in this browser. Receiving them does not update stock, and no debit note is sent to a vendor.
+      </SimulationNotice>
       {/* Header Banner */}
       <div className="p-6 rounded-2xl bg-white/[0.02] border border-white/10 relative overflow-hidden backdrop-blur-xl">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -346,13 +350,14 @@ export default function InboundDockView() {
               <div className="flex gap-3 pt-2">
                 <button
                   onClick={() => {
-                    toast.success(`Debit Note ${generatedDebitNote.id} dispatched to vendor ERP via webhook!`);
+                    // No vendor ERP integration exists yet; nothing is transmitted.
+                    toast.info(`Debit note ${generatedDebitNote.id} drafted. Vendor ERP sending is not connected yet.`);
                     setDebitNoteModalOpen(false);
                   }}
                   className="flex-1 py-2.5 rounded-xl font-bold text-xs bg-rose-500 hover:bg-rose-400 text-white flex items-center justify-center gap-2 cursor-pointer transition-all"
                 >
                   <FileSpreadsheet className="w-4 h-4" />
-                  <span>Transmit to Vendor ERP</span>
+                  <span>Save draft (ERP not connected)</span>
                 </button>
                 <button
                   onClick={() => setDebitNoteModalOpen(false)}

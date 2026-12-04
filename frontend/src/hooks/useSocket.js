@@ -17,9 +17,19 @@ export function useSocket() {
       return;
     }
 
+    // The server refuses anonymous connections and scopes rooms to the
+    // token's organization, so there is nothing to connect to without one.
+    const token = localStorage.getItem('auth_token');
+    if (!token) {
+      setConnectionStatus('disconnected');
+      return;
+    }
+
     const connectUrl = wsUrl || 'http://localhost:8000';
     const socket = io(connectUrl, {
       path: '/socket.io',
+      // Sent in the handshake body, never the URL (URLs end up in logs).
+      auth: (cb) => cb({ token: localStorage.getItem('auth_token') }),
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionAttempts: 3,

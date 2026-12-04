@@ -4,35 +4,35 @@
 
 @layer base {
   :root {
-    --background: 224 40% 5%; /* #090D14 Dark Store Operations Obsidian */
-    --foreground: 220 20% 98%;
+    --background: 240 10% 4%; /* #09090b Neutral Dark Obsidian */
+    --foreground: 0 0% 98%;
 
-    --card: 222 35% 8%; /* #0F1522 */
-    --card-foreground: 220 20% 98%;
+    --card: 240 6% 8%; /* #141417 Clean Card Surface */
+    --card-foreground: 0 0% 98%;
 
-    --popover: 222 35% 8%;
-    --popover-foreground: 220 20% 98%;
+    --popover: 240 6% 8%;
+    --popover-foreground: 0 0% 98%;
 
-    --primary: 34 100% 55%; /* #FF9F1C Darkstor Hyper-Volt Amber */
+    --primary: 38 92% 50%; /* #f59e0b Warm Amber */
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 262 83% 58%; /* #7C3AED Zepto Electric Violet */
-    --secondary-foreground: 0 0% 100%;
+    --secondary: 240 5% 15%;
+    --secondary-foreground: 0 0% 98%;
 
-    --muted: 220 20% 12%;
-    --muted-foreground: 220 15% 65%;
+    --muted: 240 5% 15%;
+    --muted-foreground: 240 5% 65%;
 
-    --accent: 152 76% 40%; /* #10B981 Fresh Grocery Mint */
-    --accent-foreground: 0 0% 100%;
+    --accent: 240 5% 15%;
+    --accent-foreground: 0 0% 98%;
 
-    --destructive: 0 84% 60%; /* #EF4444 Monsoon Crimson */
+    --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 220 25% 16%;
-    --input: 220 25% 16%;
-    --ring: 34 100% 55%;
+    --border: 240 6% 16%; /* #27272a */
+    --input: 240 6% 16%;
+    --ring: 38 92% 50%;
 
-    --radius: 0.85rem;
+    --radius: 0.75rem;
   }
 
   [data-theme="light"] {
@@ -45,24 +45,24 @@
     --popover: 0 0% 100%;
     --popover-foreground: 222 47% 11%;
 
-    --primary: 34 100% 50%;
+    --primary: 38 92% 50%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 262 83% 58%;
-    --secondary-foreground: 0 0% 100%;
+    --secondary: 210 40% 96%;
+    --secondary-foreground: 222 47% 11%;
 
     --muted: 210 40% 96%;
     --muted-foreground: 215 16% 47%;
 
-    --accent: 152 76% 36%;
-    --accent-foreground: 0 0% 100%;
+    --accent: 210 40% 96%;
+    --accent-foreground: 222 47% 11%;
 
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
 
     --border: 214 32% 91%;
     --input: 214 32% 91%;
-    --ring: 34 100% 50%;
+    --ring: 38 92% 50%;
   }
 }
 
@@ -141,21 +141,4 @@
 }
 
 
-/* Role-Specific Design Personas & Semantic Themes */
-[data-role="executive"] {
-  --primary: 211 100% 45%; /* Cupertino Deep Sapphire Blue #0071E3 */
-  --ring: 211 100% 45%;
-  --accent: 42 100% 51%; /* Champagne Gold #FFB703 */
-}
 
-[data-role="store-gm"] {
-  --primary: 34 100% 55%; /* Industrial Saffron #FF9F1C */
-  --ring: 34 100% 55%;
-  --accent: 152 76% 40%; /* High-Vis Emerald #10B981 */
-}
-
-[data-role="fleet-commander"] {
-  --primary: 184 100% 50%; /* Tactical Cyber Cyan #00F0FF */
-  --ring: 184 100% 50%;
-  --destructive: 0 84% 60%; /* Crimson Alert #EF4444 */
-}

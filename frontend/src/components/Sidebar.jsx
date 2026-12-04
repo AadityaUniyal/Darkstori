@@ -9,40 +9,41 @@ import {
   ShieldAlert,
   DollarSign,
   Scan,
-  Radio,
   Smartphone,
-  Globe,
-  LayoutDashboard,
   ChevronLeft,
   ChevronRight,
   Activity,
-  Cpu
+  ClipboardCheck
 } from 'lucide-react';
-import { useRole } from '../context/RoleContext';
 import './Sidebar.css';
 
-const ALL_8_FEATURES = [
+// Pages are grouped by the data behind them, so a reviewer sees what is live
+// first. "Labs" pages run on modeled scenarios or sample data and say so.
+const NAVIGATION_SECTIONS = [
   {
-    title: 'NETWORK OPERATIONS & NOC',
+    title: 'Live operations',
     items: [
-      { path: '/directory',  icon: Globe,      label: 'Pan-India Geo-Directory', featureNum: 'MAP', role: 'executive' },
-      { path: '/noc',        icon: Radio,      label: 'Metro NOC & Pod Mesh',   featureNum: 'NOC', role: 'executive' },
-      { path: '/holodeck',   icon: Cpu,        label: 'Neuro-Twin Holodeck',    featureNum: 'HOL', role: 'executive' },
-      { path: '/expansion',  icon: Compass,    label: 'Catchment & Expansion', featureNum: '01', role: 'executive' },
-      { path: '/inventory',  icon: Package,    label: 'Demand & Inbound Dock', featureNum: '02', role: 'store-gm' },
-      { path: '/floor',      icon: Layers,     label: 'Floor Twin & Heatmap',   featureNum: '03', role: 'store-gm' },
-      { path: '/dispatch',   icon: Truck,      label: 'Dispatch & COD Vault',   featureNum: '04', role: 'fleet-commander' },
+      { path: '/decisions',  icon: ClipboardCheck, label: 'Markdown Decisions' },
     ]
   },
   {
-    title: 'OPERATIONS & INTELLIGENCE',
+    title: 'Evidence',
     items: [
-      { path: '/terminal',   icon: Smartphone, label: 'Handheld Picker PWA',   featureNum: 'HHT', role: 'store-gm' },
-      { path: '/competitor', icon: BarChart3,  label: 'Competitor Radar & Intel', featureNum: '05', role: 'executive' },
-      { path: '/playbooks',  icon: ShieldAlert,label: 'Disruption Playbooks',   featureNum: '06', role: 'fleet-commander' },
-      { path: '/economics',  icon: DollarSign, label: 'EBITDA & Board Dossier', featureNum: '07', role: 'executive' },
-      { path: '/vision',     icon: Scan,       label: 'Vision Packing & QA',     featureNum: '08', role: 'store-gm' },
-      { path: '/benchmarks', icon: Activity,   label: 'Engine Benchmarks & Profiler', featureNum: 'BENCH', role: 'executive' },
+      { path: '/benchmarks', icon: Activity,   label: 'Engine Benchmarks & Profiler' },
+    ]
+  },
+  {
+    title: 'Labs · modeled or sample data',
+    items: [
+      { path: '/inventory',  icon: Package,    label: 'Demand & Inbound Dock' },
+      { path: '/dispatch',   icon: Truck,      label: 'Dispatch & COD Vault' },
+      { path: '/expansion',  icon: Compass,    label: 'Catchment & Expansion' },
+      { path: '/floor',      icon: Layers,     label: 'Floor Twin & Heatmap' },
+      { path: '/terminal',   icon: Smartphone, label: 'Handheld Picker PWA' },
+      { path: '/vision',     icon: Scan,       label: 'Vision Packing & QA' },
+      { path: '/playbooks',  icon: ShieldAlert,label: 'Disruption Playbooks' },
+      { path: '/economics',  icon: DollarSign, label: 'Unit Economics & EBITDA' },
+      { path: '/competitor', icon: BarChart3,  label: 'Competitor Radar & Intel' },
     ]
   }
 ];
@@ -50,7 +51,6 @@ const ALL_8_FEATURES = [
 const Sidebar = memo(() => {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
-  const { activeRole, roleConfig } = useRole();
 
   useEffect(() => {
     const handleResize = () => {
@@ -67,9 +67,8 @@ const Sidebar = memo(() => {
   }, []);
 
   const mobileRoutes = [
-    { path: '/noc',        icon: Radio,      label: 'NOC' },
-    { path: '/terminal',   icon: Smartphone, label: 'Terminal' },
-    { path: '/expansion',  icon: Compass,    label: 'Expansion' },
+    { path: '/decisions',  icon: ClipboardCheck, label: 'Decisions' },
+    { path: '/inventory',  icon: Package,    label: 'Inventory' },
     { path: '/floor',      icon: Layers,     label: 'Floor' },
     { path: '/dispatch',   icon: Truck,      label: 'Dispatch' },
   ];
@@ -78,20 +77,20 @@ const Sidebar = memo(() => {
 
   if (isMobile) {
     return (
-      <nav className="fixed bottom-0 left-0 right-0 h-[64px] bg-[#07090E]/95 backdrop-blur-xl border-t border-white/[0.08] flex justify-around items-center z-[1000] pb-safe px-2">
+      <nav className="fixed bottom-0 left-0 right-0 h-[56px] bg-zinc-950/95 backdrop-blur-xl border-t border-zinc-800 flex justify-around items-center z-[1000] pb-safe px-2">
         {mobileRoutes.map((item) => (
           <NavLink
             key={item.path}
             to={item.path}
             className={({ isActive }) =>
-              `flex flex-col items-center gap-1 text-[10px] font-semibold flex-1 text-center py-1 transition-all rounded-xl ${
-                isActive ? 'text-amber-400 bg-white/10' : 'text-white/50 hover:text-white'
+              `flex flex-col items-center gap-1 text-[10px] font-medium flex-1 text-center py-1 transition-all rounded-lg ${
+                isActive ? 'text-amber-400 bg-zinc-900' : 'text-zinc-400 hover:text-zinc-200'
               }`
             }
           >
             {({ isActive }) => (
               <>
-                <item.icon size={18} strokeWidth={isActive ? 2.2 : 1.75} />
+                <item.icon size={17} strokeWidth={isActive ? 2.2 : 1.75} />
                 <span>{item.label}</span>
               </>
             )}
@@ -102,83 +101,37 @@ const Sidebar = memo(() => {
   }
 
   return (
-    <aside className={`flex flex-col bg-[#07090E]/90 backdrop-blur-2xl border-r border-white/[0.08] h-[calc(100vh-52px)] sticky top-[52px] z-[900] overflow-y-auto transition-[width] duration-300 ease-in-out flex-shrink-0 ${isCollapsed ? 'w-[72px]' : 'w-[250px]'}`}>
-      <nav className="flex-1 py-3 flex flex-col gap-3 overflow-y-auto scrollbar-thin">
-        {!isCollapsed && (
-          <div className="mx-3 px-3 py-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06] mb-1">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold tracking-wider text-white/40 uppercase">ACTIVE LENS</span>
-              <span
-                className="text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider"
-                style={{
-                  backgroundColor: `${roleConfig.primaryColor}20`,
-                  color: roleConfig.primaryColor,
-                  borderColor: `${roleConfig.primaryColor}40`,
-                  borderWidth: '1px'
-                }}
-              >
-                {roleConfig.badge}
-              </span>
-            </div>
-            <div className="text-xs font-semibold text-white/80 mt-1 truncate">
-              {roleConfig.label}
-            </div>
-          </div>
-        )}
-
-        {ALL_8_FEATURES.map((group, idx) => (
+    <aside className={`flex flex-col bg-zinc-950/90 backdrop-blur-xl border-r border-zinc-800/80 h-[calc(100vh-56px)] sticky top-[56px] z-[900] overflow-y-auto transition-[width] duration-200 ease-out flex-shrink-0 ${isCollapsed ? 'w-[68px]' : 'w-[240px]'}`}>
+      <nav className="flex-1 py-3 px-2 flex flex-col gap-4 overflow-y-auto scrollbar-thin">
+        {NAVIGATION_SECTIONS.map((section, idx) => (
           <div key={idx} className="flex flex-col gap-0.5">
             {!isCollapsed ? (
-              <div className="px-4 text-[10px] font-bold text-white/35 uppercase tracking-wider mb-1 mt-1">
-                {group.title}
+              <div className="px-3 text-[11px] font-semibold text-zinc-500 uppercase tracking-wider mb-1">
+                {section.title}
               </div>
             ) : (
-              <div className="h-px bg-white/[0.06] mx-4 mb-2 mt-1"></div>
+              <div className="h-px bg-zinc-800/80 mx-2 mb-2 mt-1"></div>
             )}
             
-            {group.items.map((item) => {
-              const isRolePriority = item.role === activeRole;
-              return (
-                <NavLink
-                  key={item.path}
-                  to={item.path}
-                  title={isCollapsed ? item.label : undefined}
-                  className={({ isActive }) =>
-                    `relative flex items-center justify-between mx-2.5 px-3 py-2 rounded-xl transition-all duration-200 text-[12px] font-medium ${
-                      isActive 
-                        ? 'font-bold shadow-md' 
-                        : isRolePriority
-                        ? 'text-white/80 hover:bg-white/[0.04] hover:text-white'
-                        : 'text-white/50 hover:bg-white/[0.03] hover:text-white/80'
-                    }`
-                  }
-                  style={({ isActive }) => ({
-                    backgroundColor: isActive ? `${roleConfig.primaryColor}20` : undefined,
-                    color: isActive ? roleConfig.primaryColor : undefined,
-                    borderColor: isActive ? `${roleConfig.primaryColor}50` : 'transparent',
-                    borderWidth: '1px'
-                  })}
-                >
-                  <div className="flex items-center gap-3 truncate">
-                    <div className="relative flex items-center justify-center flex-shrink-0">
-                      <item.icon size={16} strokeWidth={1.8} />
-                    </div>
-                    {!isCollapsed && <span className="truncate">{item.label}</span>}
-                  </div>
-                  {!isCollapsed && isRolePriority && (
-                    <span
-                      className="text-[9px] font-bold px-1.5 py-0.2 rounded-full uppercase"
-                      style={{
-                        backgroundColor: `${roleConfig.primaryColor}25`,
-                        color: roleConfig.primaryColor
-                      }}
-                    >
-                      P1
-                    </span>
-                  )}
-                </NavLink>
-              );
-            })}
+            {section.items.map((item) => (
+              <NavLink
+                key={item.path}
+                to={item.path}
+                title={isCollapsed ? item.label : undefined}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 px-3 py-2 rounded-lg transition-all text-xs font-medium ${
+                    isActive 
+                      ? 'bg-zinc-800/90 text-amber-400 font-semibold border border-zinc-700/60 shadow-sm' 
+                      : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900/60'
+                  }`
+                }
+              >
+                <div className="flex items-center justify-center flex-shrink-0">
+                  <item.icon size={16} strokeWidth={1.8} />
+                </div>
+                {!isCollapsed && <span className="truncate">{item.label}</span>}
+              </NavLink>
+            ))}
           </div>
         ))}
       </nav>
@@ -186,7 +139,7 @@ const Sidebar = memo(() => {
       {/* Collapse Toggle */}
       {windowWidth >= 1024 && (
         <button
-          className="w-full py-3 border-t border-white/[0.08] flex items-center justify-center text-white/50 hover:bg-white/[0.04] hover:text-white transition-colors cursor-pointer"
+          className="w-full py-2.5 border-t border-zinc-800/80 flex items-center justify-center text-zinc-500 hover:bg-zinc-900 hover:text-zinc-300 transition-colors cursor-pointer text-xs"
           onClick={() => setIsCollapsed(!isCollapsed)}
           title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
         >

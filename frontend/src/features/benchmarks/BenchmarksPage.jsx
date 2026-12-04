@@ -1,48 +1,75 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
 import {
-  Activity,
   Cpu,
   Database,
-  Zap,
   Gauge,
-  TrendingUp,
   RefreshCw,
   Layers,
   Compass,
-  Sparkles,
-  Server,
   Play,
-  CheckCircle2,
-  Clock,
   Terminal,
-  BarChart3
+  AlertTriangle,
 } from 'lucide-react';
-import { api, getBenchmarksSummary, runBenchmarksStressTest } from '../../services/api';
+import { getBenchmarksSummary, runBenchmarksStressTest, api } from '../../services/api';
 import { toast } from 'sonner';
 import { floorAudio } from '../../utils/floorAudio';
 
+// Every number on this page comes from the API response for this request.
+// A missing value renders as an em dash; nothing falls back to a typed-in figure.
+const show = (value, suffix = '') =>
+  value === null || value === undefined ? '—' : `${value}${suffix}`;
+
+function MetricCard({ label, icon: Icon, value, caption }) {
+  return (
+    <div className="p-5 rounded-2xl bg-zinc-950/80 border border-zinc-800/80 space-y-2">
+      <div className="flex items-center justify-between text-xs text-zinc-400 font-mono">
+        <span>{label}</span>
+        <Icon size={15} className="text-zinc-400" />
+      </div>
+      <div className="text-2xl font-black font-mono text-zinc-100">{value}</div>
+      <div className="text-[11px] text-zinc-500 font-mono">{caption}</div>
+    </div>
+  );
+}
+
 export default function BenchmarksPage() {
   const [loading, setLoading] = useState(true);
-  const [benchmarks, setBenchmarks] = useState(null);
+  const [summary, setSummary] = useState(null);
+  const [summaryError, setSummaryError] = useState(null);
+  const [ml, setMl] = useState(null);
+  const [mlState, setMlState] = useState('loading'); // loading | ready | unavailable
   const [stressTesting, setStressTesting] = useState(false);
   const [stressResults, setStressResults] = useState(null);
   const [stressSize, setStressSize] = useState(250);
 
-  const fetchBenchmarks = async () => {
+  const fetchSummary = async () => {
     setLoading(true);
+    setSummaryError(null);
     try {
-      const data = await getBenchmarksSummary();
-      setBenchmarks(data);
-    } catch (e) {
-      toast.error('Failed to query live engine benchmarks');
+      setSummary(await getBenchmarksSummary());
+    } catch {
+      setSummary(null);
+      setSummaryError('Engine timings could not be loaded.');
     } finally {
       setLoading(false);
     }
   };
 
+  const fetchMl = async (forceRefresh = false) => {
+    setMlState('loading');
+    try {
+      setMl(await api.getMlBenchmark(forceRefresh));
+      setMlState('ready');
+    } catch {
+      setMl(null);
+      setMlState('unavailable');
+    }
+  };
+
   useEffect(() => {
-    fetchBenchmarks();
+    fetchSummary();
+    fetchMl();
   }, []);
 
   const handleRunStressTest = async () => {
@@ -52,212 +79,176 @@ export default function BenchmarksPage() {
       const res = await runBenchmarksStressTest(stressSize);
       setStressResults(res);
       floorAudio.playSuccessPick();
-      toast.success(`Stress test completed! ${res.throughput_ops_per_second.toLocaleString()} ops/sec`);
-    } catch (e) {
+      toast.success(`Measured ${res.iterations_evaluated} iterations`);
+    } catch {
       floorAudio.playErrorMismatch();
-      toast.error('Stress test failed');
+      toast.error('Micro-benchmark failed');
     } finally {
       setStressTesting(false);
     }
   };
 
+  const b = summary?.benchmarks ?? {};
+  const db = b.database_round_trip;
+  const slot = b.slotting_simulated_annealing;
+  const rider = b.rider_intercept_geometry;
+  const scores = ml?.model_benchmarks ?? {};
+
   return (
     <div className="darkstor-feature-page p-4 sm:p-6 max-w-7xl mx-auto space-y-6 sm:space-y-8">
-      {/* 1. Header Banner */}
-      <div className="feature-header-banner p-6 rounded-2xl bg-zinc-950/80 border border-zinc-800 relative overflow-hidden backdrop-blur-xl">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
+      <div className="p-6 rounded-2xl bg-zinc-950/80 border border-zinc-800">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-3 mb-2">
-              <span className="p-2 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20 shadow-sm">
+              <span className="p-2 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
                 <Gauge className="w-5 h-5" />
               </span>
               <span className="text-xs font-bold uppercase tracking-widest text-amber-400 font-mono">
-                System Diagnostics · Empirical Complexity Profiler
-              </span>
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-mono">
-                DarkStori 3.0 Enterprise
+                Engine timings
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              Algorithmic Engine & Infrastructure Benchmarks
+              Algorithm and infrastructure timings
             </h1>
             <p className="text-sm text-zinc-400 max-w-3xl mt-1 leading-relaxed">
-              Live mathematical latency, complexity verification ($O$), and computational throughput across DarkStori&apos;s
-              Thermodynamic Slotting, Clarke-Wright Swarm VRP, PostGIS Spatial R-Trees, and XGBoost Demand Forecasters.
+              Single-process timings of each engine on fixed sample inputs, measured on the API server for this
+              request. They are useful for spotting regressions; they are not load-test or production latency.
             </p>
           </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => { floorAudio.click(); fetchBenchmarks(); }}
-              disabled={loading}
-              className="px-4 py-2 rounded-xl text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 flex items-center gap-2 cursor-pointer transition-all disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>Refresh Telemetry</span>
-            </button>
-          </div>
+          <button
+            onClick={() => { floorAudio.click(); fetchSummary(); }}
+            disabled={loading}
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Re-measure</span>
+          </button>
         </div>
       </div>
 
-      {/* 2. Top-Level Metric KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-5 rounded-2xl bg-zinc-950/80 border border-zinc-800/80 backdrop-blur-md space-y-2">
-          <div className="flex items-center justify-between text-xs text-zinc-400 font-mono">
-            <span>SPATIAL QUERY LATENCY</span>
-            <Database size={15} className="text-emerald-400" />
-          </div>
-          <div className="text-2xl font-black font-mono text-zinc-100">
-            {benchmarks?.benchmarks?.spatial_database?.ping_latency_ms ?? 2.4}ms
-          </div>
-          <div className="text-[11px] text-emerald-400 font-mono flex items-center gap-1">
-            <CheckCircle2 size={12} /> PostGIS GiST Index (O(log N))
-          </div>
+      {summaryError && (
+        <div role="alert" className="p-4 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-300 text-sm flex items-center gap-2">
+          <AlertTriangle size={16} /> {summaryError}
         </div>
+      )}
 
-        <div className="p-5 rounded-2xl bg-zinc-950/80 border border-zinc-800/80 backdrop-blur-md space-y-2">
-          <div className="flex items-center justify-between text-xs text-zinc-400 font-mono">
-            <span>SLOTTING ANNEALING</span>
-            <Layers size={15} className="text-amber-400" />
-          </div>
-          <div className="text-2xl font-black font-mono text-zinc-100">
-            {benchmarks?.benchmarks?.thermodynamic_slotting?.execution_time_ms ?? 12.8}ms
-          </div>
-          <div className="text-[11px] text-amber-400 font-mono flex items-center gap-1">
-            <TrendingUp size={12} /> -{benchmarks?.benchmarks?.thermodynamic_slotting?.transit_reduction_pct ?? 34}% Picker Transit
-          </div>
-        </div>
-
-        <div className="p-5 rounded-2xl bg-zinc-950/80 border border-zinc-800/80 backdrop-blur-md space-y-2">
-          <div className="flex items-center justify-between text-xs text-zinc-400 font-mono">
-            <span>SWARM EN-ROUTE VRP</span>
-            <Compass size={15} className="text-indigo-400" />
-          </div>
-          <div className="text-2xl font-black font-mono text-zinc-100">
-            {benchmarks?.benchmarks?.vrp_swarm_intercept?.execution_time_ms ?? 8.5}ms
-          </div>
-          <div className="text-[11px] text-indigo-400 font-mono flex items-center gap-1">
-            <Clock size={12} /> +{benchmarks?.benchmarks?.vrp_swarm_intercept?.sla_saved_minutes ?? 6.8}m SLA Buffer
-          </div>
-        </div>
-
-        <div className="p-5 rounded-2xl bg-zinc-950/80 border border-zinc-800/80 backdrop-blur-md space-y-2">
-          <div className="flex items-center justify-between text-xs text-zinc-400 font-mono">
-            <span>XGBOOST DEMAND R²</span>
-            <Cpu size={15} className="text-rose-400" />
-          </div>
-          <div className="text-2xl font-black font-mono text-zinc-100">
-            {benchmarks?.benchmarks?.ml_demand_models?.r2_score_pct ?? 96.96}%
-          </div>
-          <div className="text-[11px] text-rose-400 font-mono flex items-center gap-1">
-            <Zap size={12} /> MAPE {benchmarks?.benchmarks?.ml_demand_models?.mape_error_pct ?? 10.87}% (50 Scenarios)
-          </div>
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <MetricCard
+          label="DATABASE ROUND TRIP"
+          icon={Database}
+          value={show(db?.latency_ms, ' ms')}
+          caption={db ? `${db.query} on ${db.dialect}` : 'not measured'}
+        />
+        <MetricCard
+          label="SLOTTING (SIMULATED ANNEALING)"
+          icon={Layers}
+          value={show(slot?.execution_time_ms, ' ms')}
+          caption={slot ? `${slot.iterations} iterations · walk −${show(slot.transit_reduction_pct, '%')}` : 'not measured'}
+        />
+        <MetricCard
+          label="RIDER INTERCEPT GEOMETRY"
+          icon={Compass}
+          value={show(rider?.execution_time_ms, ' ms')}
+          caption={rider ? 'two riders, one drop, fixed sample' : 'not measured'}
+        />
       </div>
 
-      {/* 3. Deep-Dive Benchmark Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Thermodynamic Slotting Engine */}
-        <div className="p-6 rounded-2xl bg-zinc-950/80 border border-zinc-800 space-y-4">
-          <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
-            <div className="flex items-center gap-2">
-              <Layers className="w-5 h-5 text-amber-400" />
-              <h2 className="text-base font-bold text-white">Thermodynamic Simulated Annealing</h2>
-            </div>
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/10 text-amber-300 border border-amber-500/20">
-              METROPOLIS-HASTINGS
-            </span>
-          </div>
-
-          <p className="text-xs text-zinc-400 leading-relaxed">
-            Minimizes total picker transit in meters using spectral co-purchase affinity matrices decomposed through
-            exponential cooling schedules ($T_k = T_0 \cdot 0.95^k$). High velocity complements are automatically
-            pulled into Golden Zone eye-level bays near staging.
-          </p>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2 text-xs font-mono">
+      {slot && (
+        <div className="p-6 rounded-2xl bg-zinc-950/80 border border-zinc-800 space-y-3">
+          <h2 className="text-base font-bold text-white">Slotting result on the sample layout</h2>
+          <p className="text-xs text-zinc-400">Input: {slot.input}.</p>
+          <div className="grid grid-cols-3 gap-3 text-xs font-mono">
             <div className="p-3 rounded-xl bg-zinc-900/60 border border-zinc-800/80">
-              <span className="text-zinc-500 block text-[10px]">TIME COMPLEXITY</span>
-              <span className="text-zinc-200 font-bold">O(K · |SKUs|²)</span>
-            </div>
-            <div className="p-3 rounded-xl bg-zinc-900/60 border border-zinc-800/80">
-              <span className="text-zinc-500 block text-[10px]">BASELINE WALK</span>
-              <span className="text-zinc-200 font-bold">{benchmarks?.benchmarks?.thermodynamic_slotting?.picker_walk_baseline_m ?? 125}m</span>
+              <span className="text-zinc-500 block text-[10px]">INITIAL WALK</span>
+              <span className="text-zinc-200 font-bold">{show(slot.picker_walk_initial_m, ' m')}</span>
             </div>
             <div className="p-3 rounded-xl bg-zinc-900/60 border border-zinc-800/80">
               <span className="text-zinc-500 block text-[10px]">OPTIMIZED WALK</span>
-              <span className="text-emerald-400 font-bold">{benchmarks?.benchmarks?.thermodynamic_slotting?.picker_walk_optimized_m ?? 82.5}m</span>
+              <span className="text-zinc-200 font-bold">{show(slot.picker_walk_optimized_m, ' m')}</span>
+            </div>
+            <div className="p-3 rounded-xl bg-zinc-900/60 border border-zinc-800/80">
+              <span className="text-zinc-500 block text-[10px]">REDUCTION</span>
+              <span className="text-zinc-200 font-bold">{show(slot.transit_reduction_pct, '%')}</span>
             </div>
           </div>
         </div>
+      )}
 
-        {/* Dynamic VRP & Swarm Intercept */}
-        <div className="p-6 rounded-2xl bg-zinc-950/80 border border-zinc-800 space-y-4">
-          <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
-            <div className="flex items-center gap-2">
-              <Compass className="w-5 h-5 text-indigo-400" />
-              <h2 className="text-base font-bold text-white">Swarm VRPTW Intercept Solver</h2>
-            </div>
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
-              CONTINUOUS CONVEX
-            </span>
+      <div className="p-6 rounded-2xl bg-zinc-950/80 border border-zinc-800 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Cpu className="w-5 h-5 text-zinc-300" />
+            <h2 className="text-base font-bold text-white">Demand-model pipeline check</h2>
           </div>
-
-          <p className="text-xs text-zinc-400 leading-relaxed">
-            Eliminates 12–16 minute return-to-depot delays during traffic spikes by finding the optimal physical midpoint
-            rendezvous P*(lat, lon) between an outbound cruiser and an inbound delivery courier.
-          </p>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2 text-xs font-mono">
-            <div className="p-3 rounded-xl bg-zinc-900/60 border border-zinc-800/80">
-              <span className="text-zinc-500 block text-[10px]">SOLVER TIME</span>
-              <span className="text-zinc-200 font-bold">{benchmarks?.benchmarks?.vrp_swarm_intercept?.execution_time_ms ?? 8.5}ms</span>
-            </div>
-            <div className="p-3 rounded-xl bg-zinc-900/60 border border-zinc-800/80">
-              <span className="text-zinc-500 block text-[10px]">SLA PRESERVED</span>
-              <span className="text-emerald-400 font-bold">+{benchmarks?.benchmarks?.vrp_swarm_intercept?.sla_saved_minutes ?? 6.8} mins</span>
-            </div>
-            <div className="p-3 rounded-xl bg-zinc-900/60 border border-zinc-800/80">
-              <span className="text-zinc-500 block text-[10px]">EMISSION SAVED</span>
-              <span className="text-emerald-400 font-bold">{benchmarks?.benchmarks?.vrp_swarm_intercept?.co2_saved_grams ?? 145}g CO₂</span>
-            </div>
-          </div>
+          <button
+            onClick={() => fetchMl(true)}
+            disabled={mlState === 'loading'}
+            className="px-3 py-1.5 rounded-lg text-xs bg-zinc-900 border border-zinc-800 text-zinc-200 disabled:opacity-50"
+          >
+            {mlState === 'loading' ? 'Training…' : 'Re-run'}
+          </button>
         </div>
+        <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-lg p-3">
+          Synthetic data: training and holdout rows come from the same hand-written formula, so these scores show the
+          pipeline can recover a known generator. They are not real-world forecast accuracy.
+        </p>
+        {mlState === 'unavailable' && (
+          <p role="alert" className="text-sm text-rose-300">The pipeline check is unavailable on this server.</p>
+        )}
+        {mlState === 'ready' && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs font-mono text-zinc-300">
+              <thead className="text-zinc-500 text-left">
+                <tr><th className="py-1">Model</th><th>R²</th><th>MAE (orders)</th><th>MAPE</th></tr>
+              </thead>
+              <tbody>
+                {Object.entries(scores).map(([name, s]) => (
+                  <tr key={name} className="border-t border-zinc-800">
+                    <td className="py-1.5">{name}</td>
+                    <td>{show(s.r2_pct, '%')}</td>
+                    <td>{show(s.mae_orders)}</td>
+                    <td>{show(s.mape_pct, '%')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="text-[11px] text-zinc-500 mt-2">
+              {ml.train_rows} training rows · {ml.holdout_rows} holdout rows · {ml.feature_count} features
+            </p>
+          </div>
+        )}
       </div>
 
-      {/* 4. Live CPU & Algorithmic Stress Test Harness */}
       <div className="p-6 rounded-2xl bg-zinc-950/90 border border-zinc-800 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
               <Terminal className="w-5 h-5 text-emerald-400" />
-              <h3 className="text-lg font-bold text-white">Live Engine Stress Test & Latency Percentiles</h3>
+              <h3 className="text-lg font-bold text-white">Distance-calculation micro-benchmark</h3>
             </div>
             <p className="text-xs text-zinc-400 mt-1">
-              Trigger real-time concurrent trigonometric and geometric matrix multiplications to empirically profile p50, p95, and p99 compute response times.
+              Times one haversine distance calculation repeatedly in pure Python on the server. It is not an API or
+              load-test latency.
             </p>
           </div>
-
           <div className="flex items-center gap-3">
             <select
               value={stressSize}
               onChange={(e) => setStressSize(Number(e.target.value))}
               className="bg-zinc-900 border border-zinc-800 text-zinc-300 rounded-xl px-3 py-2 text-xs font-mono"
             >
-              <option value={100}>100 Iterations</option>
-              <option value={250}>250 Iterations</option>
-              <option value={500}>500 Iterations</option>
-              <option value={1000}>1,000 Iterations</option>
+              <option value={100}>100 iterations</option>
+              <option value={250}>250 iterations</option>
+              <option value={500}>500 iterations</option>
+              <option value={1000}>1,000 iterations</option>
             </select>
-
             <button
               onClick={handleRunStressTest}
               disabled={stressTesting}
-              className="px-5 py-2.5 rounded-xl font-bold text-xs bg-emerald-500 hover:bg-emerald-400 text-black flex items-center gap-2 cursor-pointer transition-all shadow-md shadow-emerald-500/20 disabled:opacity-50"
+              className="px-5 py-2.5 rounded-xl font-bold text-xs bg-emerald-500 hover:bg-emerald-400 text-black flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >
-              <Play className={`w-3.5 h-3.5 fill-black ${stressTesting ? 'animate-spin' : ''}`} />
-              <span>{stressTesting ? 'Running Stress...' : 'Execute Stress Test'}</span>
+              <Play className="w-3.5 h-3.5 fill-black" />
+              <span>{stressTesting ? 'Measuring…' : 'Run'}</span>
             </button>
           </div>
         </div>
@@ -269,20 +260,20 @@ export default function BenchmarksPage() {
             className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 rounded-xl bg-zinc-900/70 border border-zinc-800/80 font-mono text-xs"
           >
             <div>
-              <span className="text-zinc-500 block text-[10px]">P50 LATENCY (MEDIAN)</span>
-              <span className="text-emerald-400 text-base font-bold">{stressResults.latency_percentiles_ms.p50}ms</span>
+              <span className="text-zinc-500 block text-[10px]">P50</span>
+              <span className="text-zinc-100 text-base font-bold">{stressResults.latency_percentiles_ms.p50} ms</span>
             </div>
             <div>
-              <span className="text-zinc-500 block text-[10px]">P95 LATENCY</span>
-              <span className="text-amber-400 text-base font-bold">{stressResults.latency_percentiles_ms.p95}ms</span>
+              <span className="text-zinc-500 block text-[10px]">P95</span>
+              <span className="text-zinc-100 text-base font-bold">{stressResults.latency_percentiles_ms.p95} ms</span>
             </div>
             <div>
-              <span className="text-zinc-500 block text-[10px]">P99 TAIL LATENCY</span>
-              <span className="text-rose-400 text-base font-bold">{stressResults.latency_percentiles_ms.p99}ms</span>
+              <span className="text-zinc-500 block text-[10px]">P99</span>
+              <span className="text-zinc-100 text-base font-bold">{stressResults.latency_percentiles_ms.p99} ms</span>
             </div>
             <div>
-              <span className="text-zinc-500 block text-[10px]">MEASURED THROUGHPUT</span>
-              <span className="text-zinc-100 text-base font-bold">{stressResults.throughput_ops_per_second.toLocaleString()} ops/sec</span>
+              <span className="text-zinc-500 block text-[10px]">ITERATIONS</span>
+              <span className="text-zinc-100 text-base font-bold">{stressResults.iterations_evaluated}</span>
             </div>
           </motion.div>
         )}

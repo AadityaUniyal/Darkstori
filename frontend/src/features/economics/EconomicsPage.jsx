@@ -57,16 +57,19 @@ export default function EconomicsPage() {
   const netMonthlyEbitda = +(cm3 * monthlyOrders).toFixed(2);
   const breakevenDailyOrders = Math.ceil((monthlyRent + (electricityPerOrder * monthlyOrders * 0.4)) / (Math.max(1, cm2) * 30));
 
+  // The server-side projection endpoint takes different inputs from these
+  // levers, so the scenario is stored in this browser and labelled as such.
   const handleSaveModel = () => {
-    floorAudio.success();
-    toast.promise(
-      new Promise((resolve) => setTimeout(resolve, 600)),
-      {
-        loading: 'Writing financial model to Neon DB economic_projections...',
-        success: 'Unit Economics model committed successfully to database ledger!',
-        error: 'Save failed.'
-      }
-    );
+    try {
+      localStorage.setItem('darkstori_economics_scenario', JSON.stringify({
+        aov, dailyOrders, grossMarginPct, riderPayout, pickerCost, monthlyRent, shrinkagePct,
+        savedAt: new Date().toISOString(),
+      }));
+      floorAudio.success();
+      toast.success('Scenario saved in this browser (not synced to a server).');
+    } catch {
+      toast.error('Could not save the scenario in this browser.');
+    }
   };
 
   const waterfallSteps = [
@@ -225,7 +228,7 @@ export default function EconomicsPage() {
               <Sliders className="w-4 h-4 text-amber-400" />
               <span>Unit Economic Levers</span>
             </h2>
-            <span className="text-xs text-emerald-400 font-mono">Neon Live Synced</span>
+            <span className="text-xs text-zinc-400 font-mono">What-if model · your inputs</span>
           </div>
 
           <div className="space-y-4 text-sm">

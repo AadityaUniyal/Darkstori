@@ -1,3 +1,4 @@
+import { SimulationNotice } from '../../components/ui/simulation-notice';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -133,9 +134,10 @@ export default function PickerTerminalPage() {
       try {
         const queue = JSON.parse(localStorage.getItem('darkstori_offline_pick_queue') || '[]');
         if (queue.length > 0) {
-          toast.success(`Network reconnected! Synced ${queue.length} offline picks with Central WMS.`);
-          localStorage.removeItem('darkstori_offline_pick_queue');
-          setOfflineQueueCount(0);
+          // No WMS pick endpoint exists yet. Keep the queue on the device rather
+          // than discarding it under a false "synced" message.
+          toast.info(`Back online. ${queue.length} offline picks are kept on this device; WMS sync is not connected yet.`);
+          setOfflineQueueCount(queue.length);
         }
       } catch {}
     };
@@ -376,6 +378,9 @@ export default function PickerTerminalPage() {
 
   return (
     <div className="darkstor-terminal-page max-w-lg mx-auto p-3 sm:p-5 space-y-4">
+      <SimulationNotice>
+        The pick wave and its items are sample data. Barcode scanning and voice prompts run on your device, but picks are not sent to a WMS.
+      </SimulationNotice>
       {/* Offline Alert Banner */}
       {!isOnline && (
         <motion.div

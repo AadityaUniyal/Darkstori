@@ -175,16 +175,8 @@ export default function GeospatialClusterOptimizer() {
   const handleCommitClusters = async () => {
     floorAudio.click();
 
-    try {
-      if (rawOrders && rawOrders.length > 0) {
-        await api.reassignOrder({
-          order_id: rawOrders[0].id,
-          target_rider_id: 'RD-FLEET-01',
-          reason: 'Geospatial Swarm VRP Corridor Commitment'
-        });
-      }
-    } catch {}
-
+    // Clusters are a planning aid. Previously this reassigned only the first
+    // real order to a hardcoded rider; no rider assignment happens here now.
     const payload = clusters.map((cluster, idx) => ({
       corridorName: CLUSTER_COLORS[idx % CLUSTER_COLORS.length].name,
       assignedRiderId: `RD-FLEET-0${idx + 1}`,
@@ -198,7 +190,7 @@ export default function GeospatialClusterOptimizer() {
     } catch {}
 
     floorAudio.playDispatchSuccess();
-    toast.success(`Committed ${kCount} corridor swarms to active rider fleet with Neon DB audit!`);
+    toast.success(`Saved a ${kCount}-cluster plan in this browser. No riders were assigned.`);
   };
 
   return (

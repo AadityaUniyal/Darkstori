@@ -258,36 +258,30 @@ export default function ExpansionPage() {
 
   return (
     <div className="darkstor-feature-page p-4 sm:p-6 max-w-7xl mx-auto space-y-6 sm:space-y-8">
-      {/* 1. SCROLLABLE FEATURE EXPLANATION HEADER */}
-      <div className="feature-header-banner p-6 rounded-2xl bg-white/[0.02] border border-white/10 relative overflow-hidden backdrop-blur-xl">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+      {/* 1. FEATURE HEADER */}
+      <div className="feature-header-banner p-6 rounded-xl bg-zinc-900/40 border border-zinc-800/80 relative overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
           <div>
-            <div className="flex items-center gap-3 mb-2">
-              <span className="p-2 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20 shadow-sm">
-                <Compass className="w-5 h-5" />
+            <div className="flex items-center gap-2 mb-2">
+              <span className="p-1.5 rounded-md bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                <Compass className="w-4 h-4" />
               </span>
-              <span className="text-xs font-bold uppercase tracking-widest text-amber-400">
-                Feature 01 · Strategic Expansion
-              </span>
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-white/70">
-                Primary: Executive Lens
+              <span className="text-xs font-semibold uppercase tracking-wider text-amber-400">
+                Network Planning
               </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              Catchment & Greenfield Site Selection Engine
+            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+              Site Catchment & Greenfield Expansion
             </h1>
-            <p className="text-sm text-white/60 max-w-3xl mt-1 leading-relaxed">
-              Eliminates arbitrary real-estate decisions. Calculates sub-10 minute road isochrone catchments,
-              applies Huff gravity models to predict order density, and rigorously evaluates cross-store
-              cannibalization before committing capital leases.
+            <p className="text-sm text-zinc-400 max-w-2xl mt-1 leading-relaxed">
+              Evaluate 10-minute road network catchments, estimate order potential, and assess cannibalization across candidate store locations.
             </p>
           </div>
 
           <div className="flex items-center gap-3">
             <button
               onClick={handleCommitSite}
-              className="px-5 py-2.5 rounded-xl font-bold text-sm bg-amber-400 hover:bg-amber-300 text-black transition-all shadow-md shadow-amber-500/10 cursor-pointer flex items-center gap-2 active:scale-95"
+              className="px-4 py-2 rounded-lg font-semibold text-xs bg-amber-400 hover:bg-amber-300 text-black transition-all cursor-pointer flex items-center gap-2 shadow-sm"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>Commit Store Site</span>
@@ -295,64 +289,53 @@ export default function ExpansionPage() {
           </div>
         </div>
 
-        {/* First-Time User vs Returning User Guidance */}
-        {isFirstTimeUser ? (
-          <div className="mt-5 p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-start gap-3 text-xs text-amber-200">
-            <Info className="w-4 h-4 mt-0.5 shrink-0 text-amber-400" />
-            <div>
-              <strong>Executive Onboarding Guide:</strong> Click any pin on the Catchment Map below to select candidate micro-markets. Use the interactive sliders to set lease budget and footprint; the Huff Gravity engine dynamically recalculates orders/day and cannibalization.
-            </div>
+        <div className="mt-4 flex items-center justify-between text-xs text-zinc-400 pt-3 border-t border-zinc-800/60">
+          <div className="flex items-center gap-4">
+            <span>City: <strong className="text-zinc-200">{activeCity || 'Bangalore'}</strong></span>
+            <span>Committed: <strong className="text-amber-400">{candidateDecisions.length} sites</strong></span>
           </div>
-        ) : (
-          <div className="mt-4 flex items-center justify-between text-xs text-white/40 pt-3 border-t border-white/5">
-            <div className="flex items-center gap-4">
-              <span>Active City: <strong className="text-white">{activeCity || 'Bangalore'}</strong></span>
-              <span>Committed Pipeline: <strong className="text-amber-400">{candidateDecisions.length} Hubs</strong></span>
-            </div>
-            <span className="text-emerald-400 font-mono">Huff Gravity Model v4.2 Active</span>
-          </div>
-        )}
+        </div>
       </div>
 
-      {/* 2. REAL-TIME KPI TELEMETRY RIBBON */}
+      {/* 2. KPI METRICS RIBBON */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <motion.div whileHover={{ y: -2 }} className="kpi-card p-5 rounded-2xl bg-white/[0.02] border border-white/10 relative overflow-hidden">
-          <div className="flex items-center justify-between text-xs text-white/50 mb-1">
+        <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80">
+          <div className="flex items-center justify-between text-xs text-zinc-400 mb-1">
             <span>Opportunity Score</span>
-            <Sparkles className="w-4 h-4 text-amber-400" />
+            <Compass className="w-3.5 h-3.5 text-amber-400" />
           </div>
-          <div className="text-2xl font-black text-amber-400">{metrics.opportunityScore} <span className="text-sm font-normal text-white/40">/ 100</span></div>
+          <div className="text-2xl font-bold text-amber-400">{metrics.opportunityScore} <span className="text-xs font-normal text-zinc-500">/ 100</span></div>
           <div className="text-[11px] text-emerald-400 mt-1 flex items-center gap-1">
-            <CheckCircle2 className="w-3 h-3" /> Viability benchmark passed
+            <CheckCircle2 className="w-3 h-3" /> Viable threshold met
           </div>
-        </motion.div>
+        </div>
 
-        <motion.div whileHover={{ y: -2 }} className="kpi-card p-5 rounded-2xl bg-white/[0.02] border border-white/10 relative overflow-hidden">
-          <div className="flex items-center justify-between text-xs text-white/50 mb-1">
+        <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80">
+          <div className="flex items-center justify-between text-xs text-zinc-400 mb-1">
             <span>Predicted Daily Orders</span>
-            <TrendingUp className="w-4 h-4 text-emerald-400" />
+            <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
           </div>
-          <div className="text-2xl font-black text-white">{metrics.predictedDailyOrders.toLocaleString()} <span className="text-xs font-normal text-white/50">drops/day</span></div>
-          <div className="text-[11px] text-white/40 mt-1">Density: 114 orders/km²</div>
-        </motion.div>
+          <div className="text-2xl font-bold text-zinc-100">{metrics.predictedDailyOrders.toLocaleString()} <span className="text-xs font-normal text-zinc-500">orders/day</span></div>
+          <div className="text-[11px] text-zinc-500 mt-1">Density: 114 orders/km²</div>
+        </div>
 
-        <motion.div whileHover={{ y: -2 }} className="kpi-card p-5 rounded-2xl bg-white/[0.02] border border-white/10 relative overflow-hidden">
-          <div className="flex items-center justify-between text-xs text-white/50 mb-1">
+        <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80">
+          <div className="flex items-center justify-between text-xs text-zinc-400 mb-1">
             <span>Cannibalization Risk</span>
-            <ShieldAlert className="w-4 h-4 text-purple-400" />
+            <ShieldAlert className="w-3.5 h-3.5 text-purple-400" />
           </div>
-          <div className="text-2xl font-black text-purple-400">{metrics.cannibalizationIndex}%</div>
-          <div className="text-[11px] text-white/40 mt-1">&lt; 8.0% tolerance threshold</div>
-        </motion.div>
+          <div className="text-2xl font-bold text-purple-400">{metrics.cannibalizationIndex}%</div>
+          <div className="text-[11px] text-zinc-500 mt-1">&lt; 8.0% threshold</div>
+        </div>
 
-        <motion.div whileHover={{ y: -2 }} className="kpi-card p-5 rounded-2xl bg-white/[0.02] border border-white/10 relative overflow-hidden">
-          <div className="flex items-center justify-between text-xs text-white/50 mb-1">
+        <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80">
+          <div className="flex items-center justify-between text-xs text-zinc-400 mb-1">
             <span>CapEx Payback</span>
-            <Clock className="w-4 h-4 text-sky-400" />
+            <Clock className="w-3.5 h-3.5 text-sky-400" />
           </div>
-          <div className="text-2xl font-black text-white">{metrics.capexPaybackMonths} <span className="text-xs font-normal text-white/50">months</span></div>
+          <div className="text-2xl font-bold text-zinc-100">{metrics.capexPaybackMonths} <span className="text-xs font-normal text-zinc-500">months</span></div>
           <div className="text-[11px] text-sky-400 mt-1">Breakeven at 1,180 orders/day</div>
-        </motion.div>
+        </div>
       </div>
 
       {/* 3. DUAL-PANE WORKSPACE: REAL INPUT CONTROLS + SPATIAL OUTPUT */}

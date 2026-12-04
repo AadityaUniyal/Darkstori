@@ -45,7 +45,7 @@ const UNIFIED_PERSONAS = [
     city: 'HSR Layout & Indiranagar',
     icon: Layers,
     accentColor: '#FF9F1C',
-    targetRoute: '/floor',
+    targetRoute: '/decisions',
     description: 'Sub-120s dispatch cadence, single-pass TSP picker routing, Golden Zone slotting, Sigmoid zero-waste.'
   },
   {
@@ -112,10 +112,10 @@ export default function AuthPage() {
           fullName,
           organization,
           role: selectedRole,
-          targetRoute: selectedRole === 'store-gm' ? '/floor' : selectedRole === 'fleet-commander' ? '/dispatch' : '/expansion'
+          targetRoute: selectedRole === 'store-gm' ? '/decisions' : selectedRole === 'fleet-commander' ? '/dispatch' : '/expansion'
         });
       } else {
-        const target = selectedRole === 'store-gm' ? '/floor' : selectedRole === 'fleet-commander' ? '/dispatch' : '/expansion';
+        const target = selectedRole === 'store-gm' ? '/decisions' : selectedRole === 'fleet-commander' ? '/dispatch' : '/expansion';
         navigate(target, { replace: true });
       }
     },

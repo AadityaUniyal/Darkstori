@@ -84,25 +84,16 @@ export default function CodVaultRegister() {
       });
 
       floorAudio.playSuccessPick();
-      toast.success(res?.message || `₹${amount} deposited into Safe Vault with Neon DB Audit Log!`);
+      toast.success(res?.message || `₹${amount} deposit recorded.`);
 
       // Refresh live ledger from database
       await fetchVaultLedger();
     } catch (err) {
-      // Fallback local state update
-      setSettlements(prev => prev.map(r => {
-        if (r.id === selectedRider.id) {
-          const newDeposited = (r.cashDepositedInr || 0) + amount;
-          return {
-            ...r,
-            cashDepositedInr: newDeposited,
-            varianceInr: newDeposited - (r.cashDueInr || 0),
-            status: newDeposited >= (r.cashDueInr || 0) ? 'SETTLED' : 'PENDING_AUDIT'
-          };
-        }
-        return r;
-      }));
-      toast.success(`₹${amount} recorded in local vault safe.`);
+      // Cash must never look recorded when the server rejected it: leave the
+      // ledger untouched and tell the manager the deposit was not saved.
+      floorAudio.playErrorMismatch();
+      const detail = err?.response?.data?.error || err?.response?.data?.detail;
+      toast.error(`Deposit NOT recorded${detail ? `: ${detail}` : ''}. The ledger is unchanged; try again.`);
     } finally {
       setIsSubmitting(false);
       setVaultDepositModalOpen(false);

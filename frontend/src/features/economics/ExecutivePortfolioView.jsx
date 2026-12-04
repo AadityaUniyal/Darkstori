@@ -1,3 +1,4 @@
+import { SimulationNotice } from '../../components/ui/simulation-notice';
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -53,6 +54,9 @@ export default function ExecutivePortfolioView() {
 
   return (
     <div className="darkstor-executive-portfolio space-y-6">
+      <SimulationNotice>
+        Pod portfolio figures are illustrative sample values, not recorded store results.
+      </SimulationNotice>
       {/* Portfolio Header */}
       <div className="p-6 rounded-2xl bg-white/[0.02] border border-white/10 relative overflow-hidden backdrop-blur-xl">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -107,7 +111,7 @@ export default function ExecutivePortfolioView() {
             <TrendingUp className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="text-2xl font-black text-emerald-400 font-mono">+{avgCm3}%</div>
-          <div className="text-[11px] text-emerald-300 mt-1 font-mono">Blinkit benchmark +3.9%</div>
+          
         </div>
 
         <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/10">

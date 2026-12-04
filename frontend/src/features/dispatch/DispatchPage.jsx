@@ -183,135 +183,110 @@ export default function DispatchPage() {
 
   return (
     <div className="darkstor-feature-page p-4 sm:p-6 max-w-7xl mx-auto space-y-6 sm:space-y-8">
-      {/* 1. SCROLLABLE FEATURE HEADER */}
-      <div className="feature-header-banner p-6 rounded-2xl bg-white/[0.02] border border-white/10 relative overflow-hidden backdrop-blur-xl">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
+      {/* 1. FEATURE HEADER */}
+      <div className="feature-header-banner p-6 rounded-xl bg-zinc-900/40 border border-zinc-800/80 relative overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
           <div>
-            <div className="flex items-center gap-3 mb-2">
-              <span className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shadow-sm">
-                <Truck className="w-5 h-5" />
+            <div className="flex items-center gap-2 mb-2">
+              <span className="p-1.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                <Truck className="w-4 h-4" />
               </span>
-              <span className="text-xs font-bold uppercase tracking-widest text-emerald-400">
-                Feature 04 · Last-Mile Logistics
-              </span>
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-white/70">
-                Primary: Fleet Commander Lens
+              <span className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
+                Dispatch & Logistics
               </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              Order Dispatch & Rider Swarm Batching Optimizer
+            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+              Order Dispatch & Route Batching
             </h1>
-            <p className="text-sm text-white/60 max-w-3xl mt-1 leading-relaxed">
-              Solves dynamic vehicle routing with real-time multi-order batching. Synchronizes dark store bagging completion
-              with rider arrival to maximize drops per rider per hour while guaranteeing sub-10 minute delivery SLAs.
+            <p className="text-sm text-zinc-400 max-w-2xl mt-1 leading-relaxed">
+              Coordinate order packing with rider delivery corridors, monitor delivery turnaround timers, and manage fleet distribution.
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <button
               onClick={() => {
                 const nextState = !monsoonThrottleActive;
                 setMonsoonThrottleActive(nextState);
                 if (nextState) {
-                  floorAudio.playErrorMismatch();
-                  toast.warning('Pre-emptive Monsoon Throttle Activated: Delivery radius contracted to 1.5km, 1.4x rider surge applied.');
+                  toast.warning('Weather throttle active: Radius contracted to 1.5km.');
                 } else {
-                  floorAudio.playSuccessPick();
-                  toast.info('Monsoon Throttle Deactivated: Standard 2.8km catchment restored.');
+                  toast.info('Weather throttle inactive: Standard 2.8km radius restored.');
                 }
               }}
-              className={`px-4 py-2.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 cursor-pointer ${
+              className={`px-3 py-2 rounded-lg text-xs font-medium border transition-all flex items-center gap-1.5 cursor-pointer ${
                 monsoonThrottleActive
-                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 animate-pulse'
-                  : 'bg-white/5 text-white/70 border-white/10 hover:bg-white/10'
+                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                  : 'bg-zinc-800 text-zinc-300 border-zinc-700 hover:bg-zinc-750'
               }`}
             >
               <CloudRain className="w-3.5 h-3.5 text-amber-400" />
-              <span>{monsoonThrottleActive ? 'Corridor Throttle ACTIVE (1.5km)' : 'Trigger Monsoon Throttle'}</span>
+              <span>{monsoonThrottleActive ? 'Weather Throttle (1.5km)' : 'Weather Mode'}</span>
             </button>
 
             <button
               onClick={() => {
-                floorAudio.playSuccessPick();
-                toast.success('All staged corridor batches dispatched to active fleet!');
+                toast.success('Dispatched queued batches to available riders.');
                 setDispatchQueue([]);
               }}
-              className="px-5 py-2.5 rounded-xl font-bold text-sm bg-emerald-400 hover:bg-emerald-300 text-black transition-all shadow-[0_0_20px_rgba(16,185,129,0.3)] cursor-pointer flex items-center gap-2 active:scale-95"
+              className="px-4 py-2 rounded-lg font-semibold text-xs bg-amber-400 hover:bg-amber-300 text-black transition-all shadow-sm cursor-pointer flex items-center gap-2"
             >
-              <Send className="w-4 h-4" />
-              <span>Dispatch All Queued Batches</span>
+              <Send className="w-3.5 h-3.5" />
+              <span>Dispatch Queued Batches</span>
             </button>
           </div>
         </div>
-
-        {isFirstTimeUser && (
-          <div className="mt-5 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-start gap-3 text-xs text-emerald-200">
-            <Info className="w-4 h-4 mt-0.5 shrink-0 text-emerald-400" />
-            <div>
-              <strong>Fleet Commander Onboarding:</strong> Live orders count down against the strict 10:00 SLA. DarkStori clusters orders along the same delivery corridor (e.g. Corridor A) to double rider drop efficiency. Click "Dispatch" on any cluster to release riders.
-            </div>
-          </div>
-        )}
       </div>
 
-      {/* VIEW MODE TOGGLE (Live Swarm vs COD Vault vs Geospatial Clustering) */}
-      <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-xl bg-white/[0.03] border border-white/10 w-fit">
+      {/* VIEW MODE TOGGLE */}
+      <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-lg bg-zinc-900/60 border border-zinc-800/80 w-fit">
         <button
-          onClick={() => { setDispatchViewMode('live-swarm'); floorAudio.playSuccessPick(); }}
-          className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+          onClick={() => setDispatchViewMode('live-swarm')}
+          className={`px-3.5 py-1.5 rounded-md text-xs font-medium transition-all flex items-center gap-2 cursor-pointer ${
             dispatchViewMode === 'live-swarm'
-              ? 'bg-emerald-500 text-black shadow-md shadow-emerald-500/20'
-              : 'text-white/60 hover:text-white'
+              ? 'bg-zinc-800 text-amber-400 font-semibold border border-zinc-700/60 shadow-sm'
+              : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
           <Truck className="w-3.5 h-3.5" />
-          <span>Live Swarm & Corridor Batches</span>
+          <span>Live Dispatch Queue</span>
         </button>
         <button
-          onClick={() => { setDispatchViewMode('cod-vault'); floorAudio.playSuccessPick(); }}
-          className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+          onClick={() => setDispatchViewMode('cod-vault')}
+          className={`px-3.5 py-1.5 rounded-md text-xs font-medium transition-all flex items-center gap-2 cursor-pointer ${
             dispatchViewMode === 'cod-vault'
-              ? 'bg-emerald-500 text-black shadow-md shadow-emerald-500/20'
-              : 'text-white/60 hover:text-white'
+              ? 'bg-zinc-800 text-amber-400 font-semibold border border-zinc-700/60 shadow-sm'
+              : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
           <Banknote className="w-3.5 h-3.5" />
-          <span>COD Cash Vault Register</span>
+          <span>Cash on Delivery Vault</span>
         </button>
         <button
-          onClick={() => { setDispatchViewMode('geospatial-clustering'); floorAudio.playSuccessPick(); }}
-          className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+          onClick={() => setDispatchViewMode('geospatial-clustering')}
+          className={`px-3.5 py-1.5 rounded-md text-xs font-medium transition-all flex items-center gap-2 cursor-pointer ${
             dispatchViewMode === 'geospatial-clustering'
-              ? 'bg-sky-500 text-black shadow-md shadow-sky-500/20'
-              : 'text-sky-400/80 hover:text-sky-300'
+              ? 'bg-zinc-800 text-amber-400 font-semibold border border-zinc-700/60 shadow-sm'
+              : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
           <Compass className="w-3.5 h-3.5" />
-          <span>K-Means Geospatial Swarm (AI)</span>
+          <span>Cluster Optimizer</span>
         </button>
         <button
-          onClick={() => { setDispatchViewMode('gps-radar'); floorAudio.playSuccessPick(); }}
-          className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+          onClick={() => setDispatchViewMode('gps-radar')}
+          className={`px-3.5 py-1.5 rounded-md text-xs font-medium transition-all flex items-center gap-2 cursor-pointer ${
             dispatchViewMode === 'gps-radar'
-              ? 'bg-violet-500 text-white shadow-md shadow-violet-500/20'
-              : 'text-violet-400/80 hover:text-violet-300'
+              ? 'bg-zinc-800 text-amber-400 font-semibold border border-zinc-700/60 shadow-sm'
+              : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
           <Radio className="w-3.5 h-3.5" />
-          <span>Rider Telemetry & Geofence Radar</span>
+          <span>Rider Telemetry</span>
         </button>
       </div>
 
-      {monsoonThrottleActive && (
-        <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between text-xs text-amber-200">
-          <div className="flex items-center gap-2.5">
-            <CloudRain className="w-4 h-4 text-amber-400 shrink-0" />
-            <span><strong>Weather Warning Protocol Active:</strong> Flood-prone street corridors throttled. Maximum catchment restricted to 1.5km. Customer delivery ETA shifted to 25 mins.</span>
-          </div>
-          <span className="font-mono text-amber-400 font-bold">SURGE 1.4x</span>
-        </div>
-      )}
+      {monsoonThrottleActive && <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between text-xs text-amber-200"><div className="flex items-center gap-2.5"><CloudRain className="w-4 h-4 text-amber-400 shrink-0" /><span><strong>Weather Warning Protocol Active:</strong> Flood-prone street corridors throttled. Maximum catchment restricted to 1.5km. Customer delivery ETA shifted to 25 mins.</span></div><span className="font-mono text-amber-400 font-bold">SURGE 1.4x</span></div>}
 
       {dispatchViewMode === 'cod-vault' ? (
         <CodVaultRegister />

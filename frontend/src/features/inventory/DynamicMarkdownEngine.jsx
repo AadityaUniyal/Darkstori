@@ -1,3 +1,4 @@
+import { SimulationNotice } from '../../components/ui/simulation-notice';
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -19,7 +20,6 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { floorAudio } from '../../utils/floorAudio';
-import { api } from '../../services/api';
 
 // Pre-seeded Perishable SKUs approaching near-expiry threshold
 const PERISHABLE_SKUS = [
@@ -208,21 +208,12 @@ export default function DynamicMarkdownEngine({ onSyncFeed }) {
       targetUnits: stockToLiquidate,
       expiresInHours: hoursRemaining,
       deployedAt: new Date().toLocaleTimeString(),
-      status: 'LIVE_ON_STOREFRONT'
+      status: 'SIMULATED'
     };
 
-    try {
-      await api.applyDynamicMarkdown({
-        sku_name: activeSku.name,
-        discount_pct: selectedOptimalArm.pct,
-        arm_name: selectedOptimalArm.label,
-        projected_salvage_units: selectedOptimalArm.projectedSalesUnits || stockToLiquidate,
-        net_economic_gain_inr: selectedOptimalArm.netProfitOrLoss || 0.0
-      });
-      toast.success(`Catalog updated in Neon DB: ${selectedOptimalArm.label} deployed to live storefront feeds!`);
-    } catch (err) {
-      toast.info(`Markdown applied locally to storefront feeds.`);
-    }
+    // These SKUs are sample data, not recorded batches, so nothing is sent to
+    // the API. Real markdowns are applied per batch from the decision queue.
+    toast.info(`${selectedOptimalArm.label} recorded in this simulation only. No price was changed.`);
 
     const updated = {
       ...appliedMarkdowns,
@@ -237,26 +228,19 @@ export default function DynamicMarkdownEngine({ onSyncFeed }) {
   // Revoke markdown and restore catalog price
   const handleRevokeMarkdown = async (skuId) => {
     floorAudio.click();
-    try {
-      await api.applyDynamicMarkdown({
-        sku_name: activeSku.name,
-        discount_pct: 0.0,
-        arm_name: "Standard MRP Restored",
-        projected_salvage_units: 0,
-        net_economic_gain_inr: 0.0
-      });
-    } catch {}
-
     const updated = { ...appliedMarkdowns };
     delete updated[skuId];
     setAppliedMarkdowns(updated);
-    toast.info('Markdown revoked. Price restored to standard MRP in database.');
+    toast.info('Simulated markdown removed.');
   };
 
   const isCurrentSkuLive = Boolean(appliedMarkdowns[activeSku.id]);
 
   return (
     <div className="dynamic-markdown-engine bg-[#0B0F19]/90 border border-white/10 rounded-2xl p-4 sm:p-6 space-y-6">
+      <SimulationNotice>
+        SKUs, discount arms and demand responses are sample values, and the random draws are illustrative rather than a learning bandit. Nothing here changes a real price; real markdowns are applied per recorded batch through the decision loop.
+      </SimulationNotice>
       {/* Header Banner */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-4">
         <div>

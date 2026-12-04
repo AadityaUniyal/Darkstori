@@ -131,7 +131,7 @@ export default function CompetitorPage() {
               Competitor Radar & Hyper-Local Price Intelligence
             </h1>
             <p className="text-sm text-white/60 max-w-3xl mt-1 leading-relaxed">
-              Scrapes rival catalogs (Blinkit, Zepto, Instamart) across {activeCity || 'Bangalore'} dark stores in real time.
+              Competitor prices recorded in the database for {activeCity || 'Bangalore'}. Nothing is scraped automatically; prices come from seeded sample data or your own imports.
               Identifies competitor stockouts to capture surge market share and enforces automated pricing postures.
             </p>
           </div>
