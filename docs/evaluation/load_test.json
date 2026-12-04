@@ -1,0 +1,153 @@
+{
+  "meta": {
+    "date": "2026-12-04",
+    "cpu": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+    "cores": 16,
+    "os": "Windows 11",
+    "python": "3.13.3"
+  },
+  "args": {
+    "workers": 1,
+    "duration": 20.0,
+    "concurrency": [
+      1,
+      16,
+      64
+    ],
+    "scenarios": [
+      "ingest_new",
+      "ingest_replay",
+      "decision_queue"
+    ],
+    "port": 8765,
+    "out": "C:\\Users\\HP\\OneDrive\\Desktop\\Darkstore\\docs\\evaluation\\load_test.md"
+  },
+  "results": [
+    {
+      "scenario": "ingest_new",
+      "concurrency": 1,
+      "requests": 401,
+      "throughput_rps": 19.92691305222928,
+      "error_rate": 0.0,
+      "statuses": {
+        "201": 401
+      },
+      "p50_ms": 35.81069999927422,
+      "p95_ms": 98.80580000026384,
+      "p99_ms": 277.935900000557,
+      "max_ms": 1259.3119000002844
+    },
+    {
+      "scenario": "ingest_new",
+      "concurrency": 16,
+      "requests": 883,
+      "throughput_rps": 43.2365860450423,
+      "error_rate": 0.0,
+      "statuses": {
+        "201": 883
+      },
+      "p50_ms": 241.80820000037784,
+      "p95_ms": 929.9838700003417,
+      "p99_ms": 1440.56483599948,
+      "max_ms": 3700.701499999923
+    },
+    {
+      "scenario": "ingest_new",
+      "concurrency": 64,
+      "requests": 539,
+      "throughput_rps": 24.141195771741202,
+      "error_rate": 0.0,
+      "statuses": {
+        "201": 539
+      },
+      "p50_ms": 786.6058999998131,
+      "p95_ms": 12813.063560000226,
+      "p99_ms": 21148.546588000227,
+      "max_ms": 22128.89759999962
+    },
+    {
+      "scenario": "ingest_replay",
+      "concurrency": 1,
+      "requests": 1287,
+      "throughput_rps": 64.30058821298857,
+      "error_rate": 0.0,
+      "statuses": {
+        "200": 1287
+      },
+      "p50_ms": 13.311499999872467,
+      "p95_ms": 19.64175000020987,
+      "p99_ms": 50.38762399999544,
+      "max_ms": 460.8914000000368
+    },
+    {
+      "scenario": "ingest_replay",
+      "concurrency": 16,
+      "requests": 2170,
+      "throughput_rps": 108.21727641342017,
+      "error_rate": 0.0,
+      "statuses": {
+        "200": 2170
+      },
+      "p50_ms": 136.36774999940826,
+      "p95_ms": 177.610555000092,
+      "p99_ms": 545.4734680002912,
+      "max_ms": 572.3572999995667
+    },
+    {
+      "scenario": "ingest_replay",
+      "concurrency": 64,
+      "requests": 1899,
+      "throughput_rps": 93.77413887810759,
+      "error_rate": 0.0,
+      "statuses": {
+        "200": 1899
+      },
+      "p50_ms": 544.6809000004578,
+      "p95_ms": 1718.0452800000235,
+      "p99_ms": 2974.4539339998846,
+      "max_ms": 5306.079399999362
+    },
+    {
+      "scenario": "decision_queue",
+      "concurrency": 1,
+      "requests": 743,
+      "throughput_rps": 37.12555004088056,
+      "error_rate": 0.0,
+      "statuses": {
+        "200": 743
+      },
+      "p50_ms": 24.07420000054117,
+      "p95_ms": 36.502610000115965,
+      "p99_ms": 49.09566599972101,
+      "max_ms": 461.640499999703
+    },
+    {
+      "scenario": "decision_queue",
+      "concurrency": 16,
+      "requests": 1096,
+      "throughput_rps": 54.383436202628026,
+      "error_rate": 0.0,
+      "statuses": {
+        "200": 1096
+      },
+      "p50_ms": 274.8805999999604,
+      "p95_ms": 422.1983000002183,
+      "p99_ms": 694.9386849999883,
+      "max_ms": 785.2599999996528
+    },
+    {
+      "scenario": "decision_queue",
+      "concurrency": 64,
+      "requests": 1097,
+      "throughput_rps": 53.40579722703936,
+      "error_rate": 0.0,
+      "statuses": {
+        "200": 1097
+      },
+      "p50_ms": 1104.037000000062,
+      "p95_ms": 1613.9080599999945,
+      "p99_ms": 2489.934532000225,
+      "max_ms": 2627.829300000485
+    }
+  ]
+}

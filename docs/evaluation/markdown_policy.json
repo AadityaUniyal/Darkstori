@@ -1,0 +1,4673 @@
+{
+  "summary": {
+    "no_markdown": {
+      "regret_min": 0.0,
+      "regret_max": 35.848875,
+      "regret_median": 2.1535625,
+      "waste_max": 61.865,
+      "cells_worse_than_no_markdown": 0
+    },
+    "late_clearance": {
+      "regret_min": 0.12575,
+      "regret_max": 33.416625,
+      "regret_median": 2.0939375,
+      "waste_max": 61.4625,
+      "cells_worse_than_no_markdown": 5
+    },
+    "fixed_step": {
+      "regret_min": 1.115625,
+      "regret_max": 17.705875,
+      "regret_median": 4.537875,
+      "waste_max": 59.0825,
+      "cells_worse_than_no_markdown": 9
+    },
+    "sigmoid_rule": {
+      "regret_min": 1.7066249999999987,
+      "regret_max": 29.424649999999996,
+      "regret_median": 16.8437,
+      "waste_max": 39.5575,
+      "cells_worse_than_no_markdown": 14,
+      "regret_min_when_elastic": 1.7066249999999987
+    },
+    "dp_prior": {
+      "regret_min": 0.0,
+      "regret_max": 9.614,
+      "regret_median": 1.4429375,
+      "waste_max": 48.1225,
+      "cells_worse_than_no_markdown": 8,
+      "regret_max_when_elastic": 3.049
+    },
+    "dp_optimal": {
+      "regret_min": 0.0,
+      "regret_max": 0.0,
+      "regret_median": 0.0,
+      "waste_max": 61.865,
+      "cells_worse_than_no_markdown": 0
+    },
+    "cells": 20
+  },
+  "categories": {
+    "Milk 1L (48 h, high velocity)": {
+      "no_markdown": {
+        "profit": {
+          "mean": 582.3027,
+          "ci95": 20.392619806975592
+        },
+        "waste_pct": {
+          "mean": 19.740833333333335,
+          "ci95": 0.4760182027772081
+        },
+        "sell_through_pct": {
+          "mean": 80.25916666666666,
+          "ci95": 0.4760182027772081
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 2.885125,
+          "ci95": 0.176336802958378
+        },
+        "share_of_optimal_uplift": 0.0
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": 600.7748999999998,
+          "ci95": 19.971679639877255
+        },
+        "waste_pct": {
+          "mean": 17.135833333333334,
+          "ci95": 0.47021268083927237
+        },
+        "sell_through_pct": {
+          "mean": 82.86416666666666,
+          "ci95": 0.47021268083927237
+        },
+        "avg_discount_sold_pct": {
+          "mean": 2.7749985772536245,
+          "ci95": 0.05767191722997306
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 18.472199999999788,
+          "ci95": 2.501555109504458
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -1.563,
+          "ci95": 0.0448569193816094
+        },
+        "regret_pct_of_value": {
+          "mean": 2.4323750000000044,
+          "ci95": 0.16905419161290855
+        },
+        "share_of_optimal_uplift": 0.1569256098089321
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": 621.4707,
+          "ci95": 15.047864195797098
+        },
+        "waste_pct": {
+          "mean": 5.41,
+          "ci95": 0.33257369197629244
+        },
+        "sell_through_pct": {
+          "mean": 94.59,
+          "ci95": 0.3325736919762924
+        },
+        "avg_discount_sold_pct": {
+          "mean": 14.983921017836012,
+          "ci95": 0.14721460833418026
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 39.167999999999985,
+          "ci95": 8.444037698388764
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -8.5985,
+          "ci95": 0.1592546719674865
+        },
+        "regret_pct_of_value": {
+          "mean": 1.925125,
+          "ci95": 0.1489446316419908
+        },
+        "share_of_optimal_uplift": 0.3327412157185563
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": -180.07521999999992,
+          "ci95": 10.19496104972698
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 39.413608333333336,
+          "ci95": 0.24987649631683773
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -762.3779199999999,
+          "ci95": 14.674863004079555
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -11.8445,
+          "ci95": 0.28561092166632485
+        },
+        "regret_pct_of_value": {
+          "mean": 21.57085833333333,
+          "ci95": 0.24808487747602315
+        },
+        "share_of_optimal_uplift": -6.476576693673003
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": 685.9143000000001,
+          "ci95": 14.153188644550871
+        },
+        "waste_pct": {
+          "mean": 1.0075,
+          "ci95": 0.07004465856300333
+        },
+        "sell_through_pct": {
+          "mean": 98.9925,
+          "ci95": 0.07004465856300333
+        },
+        "avg_discount_sold_pct": {
+          "mean": 17.332333082445434,
+          "ci95": 0.3314027717289986
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 103.61160000000018,
+          "ci95": 9.035324416937598
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -11.24,
+          "ci95": 0.2716938090625943
+        },
+        "regret_pct_of_value": {
+          "mean": 0.34562499999999513,
+          "ci95": 0.1073823180495338
+        },
+        "share_of_optimal_uplift": 0.8802044972054949
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": 700.0158,
+          "ci95": 15.68278109229399
+        },
+        "waste_pct": {
+          "mean": 1.61,
+          "ci95": 0.0830430822396727
+        },
+        "sell_through_pct": {
+          "mean": 98.39,
+          "ci95": 0.08304308223967269
+        },
+        "avg_discount_sold_pct": {
+          "mean": 16.426315002562063,
+          "ci95": 0.37814945420750995
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 117.71309999999998,
+          "ci95": 7.194541560701825
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -10.8785,
+          "ci95": 0.2768970744972445
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": 1.0
+      },
+      "_meta": {
+        "batch": {
+          "quantity": 60,
+          "base_price": 68,
+          "shelf_life_hours": 48,
+          "load_factor": 1.0
+        },
+        "market": {
+          "elasticity": 1.2,
+          "quality_sensitivity": 0.4,
+          "unit_cost_ratio": 0.65,
+          "disposal_cost_ratio": 0.05
+        },
+        "runs": 2000,
+        "seed": 7,
+        "dp_expected_profit": 697.5587382824979
+      }
+    },
+    "Bread 400g (48 h)": {
+      "no_markdown": {
+        "profit": {
+          "mean": -99.33,
+          "ci95": 9.397952637663687
+        },
+        "waste_pct": {
+          "mean": 39.64,
+          "ci95": 0.5966954055659485
+        },
+        "sell_through_pct": {
+          "mean": 60.36,
+          "ci95": 0.5966954055659485
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 11.127833333333331,
+          "ci95": 0.36673066002460003
+        },
+        "share_of_optimal_uplift": 0.0
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": -87.3375,
+          "ci95": 9.374507437125395
+        },
+        "waste_pct": {
+          "mean": 37.16,
+          "ci95": 0.6084734669189912
+        },
+        "sell_through_pct": {
+          "mean": 62.84,
+          "ci95": 0.6084734669189912
+        },
+        "avg_discount_sold_pct": {
+          "mean": 2.8801646837611403,
+          "ci95": 0.09017637932101534
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 11.9925,
+          "ci95": 1.39010795300779
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.744,
+          "ci95": 0.03360007937292609
+        },
+        "regret_pct_of_value": {
+          "mean": 10.328333333333331,
+          "ci95": 0.3622553543593139
+        },
+        "share_of_optimal_uplift": 0.07184687045995772
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": -22.965,
+          "ci95": 8.867432637229781
+        },
+        "waste_pct": {
+          "mean": 22.433333333333337,
+          "ci95": 0.6367000208649248
+        },
+        "sell_through_pct": {
+          "mean": 77.56666666666666,
+          "ci95": 0.6367000208649248
+        },
+        "avg_discount_sold_pct": {
+          "mean": 16.798278982446135,
+          "ci95": 0.17738016579826396
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 76.365,
+          "ci95": 3.265983511374221
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -5.162,
+          "ci95": 0.0831043903451997
+        },
+        "regret_pct_of_value": {
+          "mean": 6.036833333333334,
+          "ci95": 0.32637845179652797
+        },
+        "share_of_optimal_uplift": 0.45750146030224503
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": -154.269,
+          "ci95": 4.907775567780483
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 45.2846,
+          "ci95": 0.32718503785203223
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -54.939,
+          "ci95": 6.642689255096393
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -11.892,
+          "ci95": 0.1790086216697845
+        },
+        "regret_pct_of_value": {
+          "mean": 14.790433333333333,
+          "ci95": 0.25275812945279175
+        },
+        "share_of_optimal_uplift": -0.3291386463372624
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": 59.565,
+          "ci95": 6.23738444534081
+        },
+        "waste_pct": {
+          "mean": 2.805,
+          "ci95": 0.14600773586248114
+        },
+        "sell_through_pct": {
+          "mean": 97.195,
+          "ci95": 0.1460077358624812
+        },
+        "avg_discount_sold_pct": {
+          "mean": 28.903437200714354,
+          "ci95": 0.40855250376849334
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 158.895,
+          "ci95": 4.914015228203052
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -11.0505,
+          "ci95": 0.17366640057634802
+        },
+        "regret_pct_of_value": {
+          "mean": 0.5348333333333334,
+          "ci95": 0.15677731073334683
+        },
+        "share_of_optimal_uplift": 0.9519373343118605
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": 67.5875,
+          "ci95": 5.606066560880053
+        },
+        "waste_pct": {
+          "mean": 1.225,
+          "ci95": 0.0922384356982792
+        },
+        "sell_through_pct": {
+          "mean": 98.775,
+          "ci95": 0.09223843569827918
+        },
+        "avg_discount_sold_pct": {
+          "mean": 29.577165236902303,
+          "ci95": 0.3683866539365741
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 166.9175,
+          "ci95": 5.500959900369001
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -11.5245,
+          "ci95": 0.1759445721983006
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": 1.0
+      },
+      "_meta": {
+        "batch": {
+          "quantity": 30,
+          "base_price": 50,
+          "shelf_life_hours": 48,
+          "load_factor": 0.8
+        },
+        "market": {
+          "elasticity": 1.5,
+          "quality_sensitivity": 0.5,
+          "unit_cost_ratio": 0.65,
+          "disposal_cost_ratio": 0.05
+        },
+        "runs": 2000,
+        "seed": 7,
+        "dp_expected_profit": 66.25559938316042
+      }
+    },
+    "Spinach 250g (24 h, fragile)": {
+      "no_markdown": {
+        "profit": {
+          "mean": -182.084,
+          "ci95": 5.424946602350513
+        },
+        "waste_pct": {
+          "mean": 53.152,
+          "ci95": 0.5904703784871308
+        },
+        "sell_through_pct": {
+          "mean": 46.848,
+          "ci95": 0.5904703784871308
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 21.838,
+          "ci95": 0.39720149457730797
+        },
+        "share_of_optimal_uplift": 0.0
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": -164.289125,
+          "ci95": 5.437158475612501
+        },
+        "waste_pct": {
+          "mean": 48.678,
+          "ci95": 0.6192857947834831
+        },
+        "sell_through_pct": {
+          "mean": 51.322,
+          "ci95": 0.6192857947834831
+        },
+        "avg_discount_sold_pct": {
+          "mean": 5.185212230395911,
+          "ci95": 0.14298787533147705
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 17.794875,
+          "ci95": 1.0260562608644892
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -1.1185,
+          "ci95": 0.03830382797866173
+        },
+        "regret_pct_of_value": {
+          "mean": 19.804299999999998,
+          "ci95": 0.3946881155731642
+        },
+        "share_of_optimal_uplift": 0.09312665995054487
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": -36.5855,
+          "ci95": 4.500595814657794
+        },
+        "waste_pct": {
+          "mean": 13.804,
+          "ci95": 0.6167441378829688
+        },
+        "sell_through_pct": {
+          "mean": 86.196,
+          "ci95": 0.6167441378829688
+        },
+        "avg_discount_sold_pct": {
+          "mean": 28.750999254448477,
+          "ci95": 0.15813290773317168
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 145.4985,
+          "ci95": 3.0002845138186687
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -9.837,
+          "ci95": 0.1021660981960763
+        },
+        "regret_pct_of_value": {
+          "mean": 5.2096,
+          "ci95": 0.28698773296171953
+        },
+        "share_of_optimal_uplift": 0.7614433556186464
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": -96.37092500000001,
+          "ci95": 2.914007614155047
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 46.01382000000001,
+          "ci95": 0.3330294416177197
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 85.71307499999999,
+          "ci95": 3.6083021943629325
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -13.288,
+          "ci95": 0.1476175946217827
+        },
+        "regret_pct_of_value": {
+          "mean": 12.04222,
+          "ci95": 0.20998874270922616
+        },
+        "share_of_optimal_uplift": 0.44856580272918756
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": -16.865625,
+          "ci95": 3.2596842629734595
+        },
+        "waste_pct": {
+          "mean": 4.572,
+          "ci95": 0.22377437220921617
+        },
+        "sell_through_pct": {
+          "mean": 95.428,
+          "ci95": 0.22377437220921614
+        },
+        "avg_discount_sold_pct": {
+          "mean": 33.57831549736495,
+          "ci95": 0.3826816816916171
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 165.218375,
+          "ci95": 3.005180775036705
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -12.145,
+          "ci95": 0.1502365917369945
+        },
+        "regret_pct_of_value": {
+          "mean": 2.9558999999999997,
+          "ci95": 0.16862401152144013
+        },
+        "share_of_optimal_uplift": 0.8646441981866472
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": 8.9985,
+          "ci95": 2.619995007179789
+        },
+        "waste_pct": {
+          "mean": 1.05,
+          "ci95": 0.10617009204207233
+        },
+        "sell_through_pct": {
+          "mean": 98.95,
+          "ci95": 0.10617009204207233
+        },
+        "avg_discount_sold_pct": {
+          "mean": 33.24035493600602,
+          "ci95": 0.2820158463076233
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 191.0825,
+          "ci95": 3.475513077551445
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -13.0255,
+          "ci95": 0.14291993441653553
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": 1.0
+      },
+      "_meta": {
+        "batch": {
+          "quantity": 25,
+          "base_price": 35,
+          "shelf_life_hours": 24,
+          "load_factor": 0.7
+        },
+        "market": {
+          "elasticity": 2.0,
+          "quality_sensitivity": 0.7,
+          "unit_cost_ratio": 0.65,
+          "disposal_cost_ratio": 0.05
+        },
+        "runs": 2000,
+        "seed": 7,
+        "dp_expected_profit": 7.556702178670207
+      }
+    },
+    "Mangoes 500g (48 h, premium)": {
+      "no_markdown": {
+        "profit": {
+          "mean": -1218.63,
+          "ci95": 31.516325162924172
+        },
+        "waste_pct": {
+          "mean": 57.5125,
+          "ci95": 0.6253239119627813
+        },
+        "sell_through_pct": {
+          "mean": 42.4875,
+          "ci95": 0.6253239119627813
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 28.86325,
+          "ci95": 0.4922388341999209
+        },
+        "share_of_optimal_uplift": 0.0
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": -1136.694,
+          "ci95": 31.60571421413324
+        },
+        "waste_pct": {
+          "mean": 54.3675,
+          "ci95": 0.6453072544775399
+        },
+        "sell_through_pct": {
+          "mean": 45.6325,
+          "ci95": 0.64530725447754
+        },
+        "avg_discount_sold_pct": {
+          "mean": 3.5027119497504553,
+          "ci95": 0.1485629691638064
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 81.936,
+          "ci95": 5.924492979499195
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.629,
+          "ci95": 0.03171389053122169
+        },
+        "regret_pct_of_value": {
+          "mean": 27.15625,
+          "ci95": 0.4911925866677434
+        },
+        "share_of_optimal_uplift": 0.05914094913081524
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": -613.944,
+          "ci95": 31.733510222688846
+        },
+        "waste_pct": {
+          "mean": 32.0325,
+          "ci95": 0.7528211387763327
+        },
+        "sell_through_pct": {
+          "mean": 67.9675,
+          "ci95": 0.7528211387763327
+        },
+        "avg_discount_sold_pct": {
+          "mean": 20.87886375614839,
+          "ci95": 0.24700194416473795
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 604.686,
+          "ci95": 14.169896937268442
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -5.096,
+          "ci95": 0.08360041400502097
+        },
+        "regret_pct_of_value": {
+          "mean": 16.265625,
+          "ci95": 0.4848853704649511
+        },
+        "share_of_optimal_uplift": 0.4364589919707587
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": -485.6964,
+          "ci95": 15.935590041306433
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 45.118675,
+          "ci95": 0.33199145919388395
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 732.9336000000001,
+          "ci95": 23.292674484083708
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -11.5025,
+          "ci95": 0.12506478239255625
+        },
+        "regret_pct_of_value": {
+          "mean": 13.5938,
+          "ci95": 0.24556209408920332
+        },
+        "share_of_optimal_uplift": 0.529027396429716
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": 51.354,
+          "ci95": 15.725995399830337
+        },
+        "waste_pct": {
+          "mean": 1.5225,
+          "ci95": 0.11940893116270955
+        },
+        "sell_through_pct": {
+          "mean": 98.4775,
+          "ci95": 0.11940893116270955
+        },
+        "avg_discount_sold_pct": {
+          "mean": 32.79981725146199,
+          "ci95": 0.33362022866600466
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 1269.984,
+          "ci95": 21.066608336399923
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -11.198,
+          "ci95": 0.12593609691845117
+        },
+        "regret_pct_of_value": {
+          "mean": 2.40525,
+          "ci95": 0.17473310727317437
+        },
+        "share_of_optimal_uplift": 0.9166673884611054
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": 166.806,
+          "ci95": 12.873931527939092
+        },
+        "waste_pct": {
+          "mean": 0.3275,
+          "ci95": 0.06509954815960932
+        },
+        "sell_through_pct": {
+          "mean": 99.6725,
+          "ci95": 0.06509954815960932
+        },
+        "avg_discount_sold_pct": {
+          "mean": 31.289248022015823,
+          "ci95": 0.2616630023992192
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 1385.436,
+          "ci95": 23.627464041596202
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -11.437,
+          "ci95": 0.12418611291171029
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": 1.0
+      },
+      "_meta": {
+        "batch": {
+          "quantity": 20,
+          "base_price": 240,
+          "shelf_life_hours": 48,
+          "load_factor": 0.6
+        },
+        "market": {
+          "elasticity": 2.5,
+          "quality_sensitivity": 0.6,
+          "unit_cost_ratio": 0.65,
+          "disposal_cost_ratio": 0.05
+        },
+        "runs": 2000,
+        "seed": 7,
+        "dp_expected_profit": 162.80896475997497
+      }
+    }
+  },
+  "sensitivity": [
+    {
+      "elasticity": 0.5,
+      "load_factor": 0.5,
+      "no_markdown": {
+        "profit": {
+          "mean": -718.998,
+          "ci95": 14.504186649785138
+        },
+        "waste_pct": {
+          "mean": 61.865,
+          "ci95": 0.5755629622930609
+        },
+        "sell_through_pct": {
+          "mean": 38.135,
+          "ci95": 0.5755629622930609
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": null
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": -727.629,
+          "ci95": 14.350246045943377
+        },
+        "waste_pct": {
+          "mean": 61.4625,
+          "ci95": 0.5799991092378648
+        },
+        "sell_through_pct": {
+          "mean": 38.5375,
+          "ci95": 0.5799991092378648
+        },
+        "avg_discount_sold_pct": {
+          "mean": 2.0253072225616173,
+          "ci95": 0.11987376123761606
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -8.631,
+          "ci95": 1.5055720472604064
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.161,
+          "ci95": 0.02473316833759913
+        },
+        "regret_pct_of_value": {
+          "mean": 0.359625,
+          "ci95": 0.06273216863585028
+        },
+        "share_of_optimal_uplift": null
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": -771.435,
+          "ci95": 13.537379901111848
+        },
+        "waste_pct": {
+          "mean": 59.0825,
+          "ci95": 0.5954473483479918
+        },
+        "sell_through_pct": {
+          "mean": 40.9175,
+          "ci95": 0.5954473483479918
+        },
+        "avg_discount_sold_pct": {
+          "mean": 12.525118621540948,
+          "ci95": 0.25892239802102535
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -52.437,
+          "ci95": 3.8970998117616173
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -1.113,
+          "ci95": 0.06504520188213646
+        },
+        "regret_pct_of_value": {
+          "mean": 2.184875,
+          "ci95": 0.1623791588234007
+        },
+        "share_of_optimal_uplift": null
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": -944.9082,
+          "ci95": 10.553336522478544
+        },
+        "waste_pct": {
+          "mean": 39.5575,
+          "ci95": 0.7242312141585459
+        },
+        "sell_through_pct": {
+          "mean": 60.4425,
+          "ci95": 0.7242312141585459
+        },
+        "avg_discount_sold_pct": {
+          "mean": 54.31523288296555,
+          "ci95": 0.4190764143836505
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -225.91019999999995,
+          "ci95": 7.821257098307776
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -8.923,
+          "ci95": 0.15342178658260436
+        },
+        "regret_pct_of_value": {
+          "mean": 9.412925,
+          "ci95": 0.32588571242949066
+        },
+        "share_of_optimal_uplift": null
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": -909.975,
+          "ci95": 11.609409799696852
+        },
+        "waste_pct": {
+          "mean": 48.1225,
+          "ci95": 0.5990828041232666
+        },
+        "sell_through_pct": {
+          "mean": 51.8775,
+          "ci95": 0.5990828041232666
+        },
+        "avg_discount_sold_pct": {
+          "mean": 43.52892742199525,
+          "ci95": 0.4415986747336052
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -190.977,
+          "ci95": 7.303640690883905
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -5.497,
+          "ci95": 0.12620538984538665
+        },
+        "regret_pct_of_value": {
+          "mean": 7.957375,
+          "ci95": 0.3043183621201628
+        },
+        "share_of_optimal_uplift": null
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": -718.998,
+          "ci95": 14.504186649785138
+        },
+        "waste_pct": {
+          "mean": 61.865,
+          "ci95": 0.5755629622930609
+        },
+        "sell_through_pct": {
+          "mean": 38.135,
+          "ci95": 0.5755629622930609
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": null
+      }
+    },
+    {
+      "elasticity": 0.5,
+      "load_factor": 0.8,
+      "no_markdown": {
+        "profit": {
+          "mean": -147.021,
+          "ci95": 18.811690809093992
+        },
+        "waste_pct": {
+          "mean": 39.1675,
+          "ci95": 0.7464956670275393
+        },
+        "sell_through_pct": {
+          "mean": 60.8325,
+          "ci95": 0.7464956670275393
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": null
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": -157.983,
+          "ci95": 18.558697719797916
+        },
+        "waste_pct": {
+          "mean": 38.4125,
+          "ci95": 0.7513041432506983
+        },
+        "sell_through_pct": {
+          "mean": 61.5875,
+          "ci95": 0.7513041432506983
+        },
+        "avg_discount_sold_pct": {
+          "mean": 2.0181392736771984,
+          "ci95": 0.0937469144479942
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -10.962,
+          "ci95": 1.908561769279883
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.302,
+          "ci95": 0.032030445876744564
+        },
+        "regret_pct_of_value": {
+          "mean": 0.45675,
+          "ci95": 0.07952340705332844
+        },
+        "share_of_optimal_uplift": null
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": -227.076,
+          "ci95": 17.598090910192553
+        },
+        "waste_pct": {
+          "mean": 34.48,
+          "ci95": 0.7803486242285146
+        },
+        "sell_through_pct": {
+          "mean": 65.52,
+          "ci95": 0.7803486242285144
+        },
+        "avg_discount_sold_pct": {
+          "mean": 12.613297271726893,
+          "ci95": 0.20217521890405238
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -80.055,
+          "ci95": 4.714236832412229
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -1.875,
+          "ci95": 0.07827666725555346
+        },
+        "regret_pct_of_value": {
+          "mean": 3.335625,
+          "ci95": 0.19642653468384283
+        },
+        "share_of_optimal_uplift": null
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": -533.8907999999999,
+          "ci95": 12.169083274849147
+        },
+        "waste_pct": {
+          "mean": 8.1575,
+          "ci95": 0.6203457835765479
+        },
+        "sell_through_pct": {
+          "mean": 91.8425,
+          "ci95": 0.6203457835765479
+        },
+        "avg_discount_sold_pct": {
+          "mean": 53.12282756330182,
+          "ci95": 0.3665192540992845
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -386.86979999999994,
+          "ci95": 11.112506777418014
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -12.404,
+          "ci95": 0.18209460579561343
+        },
+        "regret_pct_of_value": {
+          "mean": 16.119574999999998,
+          "ci95": 0.4630211157257506
+        },
+        "share_of_optimal_uplift": null
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": -377.757,
+          "ci95": 17.893491137730997
+        },
+        "waste_pct": {
+          "mean": 23.95,
+          "ci95": 0.628501209044
+        },
+        "sell_through_pct": {
+          "mean": 76.05,
+          "ci95": 0.628501209044
+        },
+        "avg_discount_sold_pct": {
+          "mean": 34.21421917898342,
+          "ci95": 0.5439582188587359
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -230.736,
+          "ci95": 8.227345168033269
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -6.087,
+          "ci95": 0.14518451664510743
+        },
+        "regret_pct_of_value": {
+          "mean": 9.614,
+          "ci95": 0.34280604866805287
+        },
+        "share_of_optimal_uplift": null
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": -147.021,
+          "ci95": 18.811690809093992
+        },
+        "waste_pct": {
+          "mean": 39.1675,
+          "ci95": 0.7464956670275393
+        },
+        "sell_through_pct": {
+          "mean": 60.8325,
+          "ci95": 0.7464956670275393
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": null
+      }
+    },
+    {
+      "elasticity": 0.5,
+      "load_factor": 1.0,
+      "no_markdown": {
+        "profit": {
+          "mean": 233.688,
+          "ci95": 20.35503205032749
+        },
+        "waste_pct": {
+          "mean": 24.06,
+          "ci95": 0.8077393670764879
+        },
+        "sell_through_pct": {
+          "mean": 75.94,
+          "ci95": 0.8077393670764879
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": null
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": 216.48,
+          "ci95": 20.1724127282246
+        },
+        "waste_pct": {
+          "mean": 23.33,
+          "ci95": 0.8111413761435746
+        },
+        "sell_through_pct": {
+          "mean": 76.67,
+          "ci95": 0.8111413761435746
+        },
+        "avg_discount_sold_pct": {
+          "mean": 1.9401696825122834,
+          "ci95": 0.08488177366429876
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -17.208,
+          "ci95": 1.9498763588577697
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.292,
+          "ci95": 0.03190654862948115
+        },
+        "regret_pct_of_value": {
+          "mean": 0.717,
+          "ci95": 0.0812448482857404
+        },
+        "share_of_optimal_uplift": null
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": 123.267,
+          "ci95": 18.472859210322095
+        },
+        "waste_pct": {
+          "mean": 18.935,
+          "ci95": 0.7931452582223767
+        },
+        "sell_through_pct": {
+          "mean": 81.065,
+          "ci95": 0.7931452582223767
+        },
+        "avg_discount_sold_pct": {
+          "mean": 12.369282342363096,
+          "ci95": 0.1895848959328267
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -110.421,
+          "ci95": 5.5655983561191364
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -2.05,
+          "ci95": 0.09083173015638975
+        },
+        "regret_pct_of_value": {
+          "mean": 4.600875,
+          "ci95": 0.23189993150496402
+        },
+        "share_of_optimal_uplift": null
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": -323.9723999999999,
+          "ci95": 11.710451580739987
+        },
+        "waste_pct": {
+          "mean": 0.895,
+          "ci95": 0.20752119748933456
+        },
+        "sell_through_pct": {
+          "mean": 99.105,
+          "ci95": 0.20752119748933456
+        },
+        "avg_discount_sold_pct": {
+          "mean": 48.043671032324,
+          "ci95": 0.4550440009005939
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -557.6603999999999,
+          "ci95": 13.35895467827797
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -9.266,
+          "ci95": 0.29263486277836637
+        },
+        "regret_pct_of_value": {
+          "mean": 23.23585,
+          "ci95": 0.5566231115949154
+        },
+        "share_of_optimal_uplift": null
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": 21.84,
+          "ci95": 22.387509785302765
+        },
+        "waste_pct": {
+          "mean": 12.085,
+          "ci95": 0.5476818564238328
+        },
+        "sell_through_pct": {
+          "mean": 87.915,
+          "ci95": 0.5476818564238328
+        },
+        "avg_discount_sold_pct": {
+          "mean": 25.00122284965182,
+          "ci95": 0.6859909309341391
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -211.848,
+          "ci95": 8.303073306746775
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -4.79,
+          "ci95": 0.17061546670064082
+        },
+        "regret_pct_of_value": {
+          "mean": 8.827,
+          "ci95": 0.3459613877811156
+        },
+        "share_of_optimal_uplift": null
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": 233.688,
+          "ci95": 20.35503205032749
+        },
+        "waste_pct": {
+          "mean": 24.06,
+          "ci95": 0.8077393670764879
+        },
+        "sell_through_pct": {
+          "mean": 75.94,
+          "ci95": 0.8077393670764879
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": null
+      }
+    },
+    {
+      "elasticity": 0.5,
+      "load_factor": 1.5,
+      "no_markdown": {
+        "profit": {
+          "mean": 793.317,
+          "ci95": 7.4882212062873705
+        },
+        "waste_pct": {
+          "mean": 1.8525,
+          "ci95": 0.29715163517013377
+        },
+        "sell_through_pct": {
+          "mean": 98.1475,
+          "ci95": 0.29715163517013377
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": null
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": 786.864,
+          "ci95": 7.728751133414031
+        },
+        "waste_pct": {
+          "mean": 1.635,
+          "ci95": 0.27828848938345135
+        },
+        "sell_through_pct": {
+          "mean": 98.365,
+          "ci95": 0.27828848938345135
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.5277512332153159,
+          "ci95": 0.06441275552100534
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -6.453,
+          "ci95": 1.3085044061395006
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.087,
+          "ci95": 0.02070028578139518
+        },
+        "regret_pct_of_value": {
+          "mean": 0.268875,
+          "ci95": 0.05452101692247918
+        },
+        "share_of_optimal_uplift": null
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": 662.706,
+          "ci95": 8.015966741039776
+        },
+        "waste_pct": {
+          "mean": 0.7075,
+          "ci95": 0.18217810508393145
+        },
+        "sell_through_pct": {
+          "mean": 99.2925,
+          "ci95": 0.18217810508393145
+        },
+        "avg_discount_sold_pct": {
+          "mean": 6.731504003672319,
+          "ci95": 0.23528446289294283
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -130.611,
+          "ci95": 4.450602788660074
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.458,
+          "ci95": 0.06911548862858723
+        },
+        "regret_pct_of_value": {
+          "mean": 5.442125,
+          "ci95": 0.18544178286083643
+        },
+        "share_of_optimal_uplift": null
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": 87.12540000000008,
+          "ci95": 11.744632701343487
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 31.369775,
+          "ci95": 0.489359695889312
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -706.1915999999999,
+          "ci95": 10.067797706734499
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.741,
+          "ci95": 0.11886065406805352
+        },
+        "regret_pct_of_value": {
+          "mean": 29.424649999999996,
+          "ci95": 0.4194915711139375
+        },
+        "share_of_optimal_uplift": null
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": 711.927,
+          "ci95": 10.365683267132374
+        },
+        "waste_pct": {
+          "mean": 0.6075,
+          "ci95": 0.12632268573352506
+        },
+        "sell_through_pct": {
+          "mean": 99.3925,
+          "ci95": 0.12632268573352506
+        },
+        "avg_discount_sold_pct": {
+          "mean": 4.7939825620274545,
+          "ci95": 0.36355884617710865
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -81.39,
+          "ci95": 5.222181131558997
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.498,
+          "ci95": 0.08061505703664186
+        },
+        "regret_pct_of_value": {
+          "mean": 3.39125,
+          "ci95": 0.2175908804816249
+        },
+        "share_of_optimal_uplift": null
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": 793.317,
+          "ci95": 7.4882212062873705
+        },
+        "waste_pct": {
+          "mean": 1.8525,
+          "ci95": 0.29715163517013377
+        },
+        "sell_through_pct": {
+          "mean": 98.1475,
+          "ci95": 0.29715163517013377
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": null
+      }
+    },
+    {
+      "elasticity": 1.0,
+      "load_factor": 0.5,
+      "no_markdown": {
+        "profit": {
+          "mean": -718.998,
+          "ci95": 14.504186649785138
+        },
+        "waste_pct": {
+          "mean": 61.865,
+          "ci95": 0.5755629622930609
+        },
+        "sell_through_pct": {
+          "mean": 38.135,
+          "ci95": 0.5755629622930609
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 2.636375,
+          "ci95": 0.3316977610908577
+        },
+        "share_of_optimal_uplift": 0.0
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": -719.304,
+          "ci95": 14.444725938020385
+        },
+        "waste_pct": {
+          "mean": 61.0,
+          "ci95": 0.5862889686449462
+        },
+        "sell_through_pct": {
+          "mean": 39.0,
+          "ci95": 0.5862889686449462
+        },
+        "avg_discount_sold_pct": {
+          "mean": 2.3494673890201723,
+          "ci95": 0.12778889181272357
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -0.306,
+          "ci95": 1.8778255317974215
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.346,
+          "ci95": 0.03563830949278463
+        },
+        "regret_pct_of_value": {
+          "mean": 2.649125,
+          "ci95": 0.33038831538466634
+        },
+        "share_of_optimal_uplift": -0.004836186050921028
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": -710.988,
+          "ci95": 13.887537069122654
+        },
+        "waste_pct": {
+          "mean": 55.3475,
+          "ci95": 0.625205417926464
+        },
+        "sell_through_pct": {
+          "mean": 44.6525,
+          "ci95": 0.625205417926464
+        },
+        "avg_discount_sold_pct": {
+          "mean": 14.607574937998823,
+          "ci95": 0.2663277020860724
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 8.01,
+          "ci95": 4.649881018491348
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -2.607,
+          "ci95": 0.09228182408609324
+        },
+        "regret_pct_of_value": {
+          "mean": 2.302625,
+          "ci95": 0.3042534996117563
+        },
+        "share_of_optimal_uplift": 0.12659428192119843
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": -696.6839999999999,
+          "ci95": 9.122322328893594
+        },
+        "waste_pct": {
+          "mean": 2.595,
+          "ci95": 0.35766253934687103
+        },
+        "sell_through_pct": {
+          "mean": 97.405,
+          "ci95": 0.35766253934687103
+        },
+        "avg_discount_sold_pct": {
+          "mean": 63.010082358935605,
+          "ci95": 0.32874492436892055
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 22.314000000000036,
+          "ci95": 9.134827761272925
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -23.708,
+          "ci95": 0.1912206200783355
+        },
+        "regret_pct_of_value": {
+          "mean": 1.7066249999999987,
+          "ci95": 0.2580484252471763
+        },
+        "share_of_optimal_uplift": 0.35266227300744685
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": -682.011,
+          "ci95": 11.613922417283536
+        },
+        "waste_pct": {
+          "mean": 29.3275,
+          "ci95": 0.5512291864605919
+        },
+        "sell_through_pct": {
+          "mean": 70.6725,
+          "ci95": 0.5512291864605918
+        },
+        "avg_discount_sold_pct": {
+          "mean": 46.34555006205413,
+          "ci95": 0.42640915105161015
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 36.987,
+          "ci95": 7.720067310875861
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -13.015,
+          "ci95": 0.17080553085122674
+        },
+        "regret_pct_of_value": {
+          "mean": 1.09525,
+          "ci95": 0.24522985324960914
+        },
+        "share_of_optimal_uplift": 0.5845621355080376
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": -655.725,
+          "ci95": 10.25469285030293
+        },
+        "waste_pct": {
+          "mean": 3.455,
+          "ci95": 0.18539281338621313
+        },
+        "sell_through_pct": {
+          "mean": 96.545,
+          "ci95": 0.18539281338621313
+        },
+        "avg_discount_sold_pct": {
+          "mean": 60.792078477718185,
+          "ci95": 0.43592510930070005
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 63.273,
+          "ci95": 7.9607462661805855
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -23.364,
+          "ci95": 0.23000811093850038
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": 1.0
+      }
+    },
+    {
+      "elasticity": 1.0,
+      "load_factor": 0.8,
+      "no_markdown": {
+        "profit": {
+          "mean": -147.021,
+          "ci95": 18.811690809093992
+        },
+        "waste_pct": {
+          "mean": 39.1675,
+          "ci95": 0.7464956670275393
+        },
+        "sell_through_pct": {
+          "mean": 60.8325,
+          "ci95": 0.7464956670275393
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 1.67075,
+          "ci95": 0.2551908715491642
+        },
+        "share_of_optimal_uplift": null
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": -143.853,
+          "ci95": 18.638000807687853
+        },
+        "waste_pct": {
+          "mean": 37.6275,
+          "ci95": 0.7570503055644023
+        },
+        "sell_through_pct": {
+          "mean": 62.3725,
+          "ci95": 0.7570503055644023
+        },
+        "avg_discount_sold_pct": {
+          "mean": 2.370042647017747,
+          "ci95": 0.10077481509803293
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 3.168,
+          "ci95": 2.2728027082948556
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.616,
+          "ci95": 0.043697057833031086
+        },
+        "regret_pct_of_value": {
+          "mean": 1.53875,
+          "ci95": 0.2460002631644466
+        },
+        "share_of_optimal_uplift": null
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": -133.698,
+          "ci95": 17.860705205751547
+        },
+        "waste_pct": {
+          "mean": 28.74,
+          "ci95": 0.803403779847639
+        },
+        "sell_through_pct": {
+          "mean": 71.26,
+          "ci95": 0.803403779847639
+        },
+        "avg_discount_sold_pct": {
+          "mean": 14.601292793749172,
+          "ci95": 0.21017204241864923
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 13.323,
+          "ci95": 5.63481004339443
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -4.171,
+          "ci95": 0.10974064143599117
+        },
+        "regret_pct_of_value": {
+          "mean": 1.115625,
+          "ci95": 0.22613583749900495
+        },
+        "share_of_optimal_uplift": null
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": -378.2358,
+          "ci95": 10.595474563418282
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 50.759825,
+          "ci95": 0.441478106809095
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -231.21479999999994,
+          "ci95": 12.796385802096625
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -15.667,
+          "ci95": 0.29859826681101576
+        },
+        "regret_pct_of_value": {
+          "mean": 11.304699999999997,
+          "ci95": 0.4012195537699819
+        },
+        "share_of_optimal_uplift": null
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": -115.773,
+          "ci95": 15.60358316498426
+        },
+        "waste_pct": {
+          "mean": 9.6475,
+          "ci95": 0.40542769862061573
+        },
+        "sell_through_pct": {
+          "mean": 90.3525,
+          "ci95": 0.4054276986206158
+        },
+        "avg_discount_sold_pct": {
+          "mean": 33.07017951282022,
+          "ci95": 0.5481906265938259
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 31.248,
+          "ci95": 8.489020259936195
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -11.808,
+          "ci95": 0.23065615256983352
+        },
+        "regret_pct_of_value": {
+          "mean": 0.36875,
+          "ci95": 0.2815731546666495
+        },
+        "share_of_optimal_uplift": null
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": -106.923,
+          "ci95": 16.44959863130662
+        },
+        "waste_pct": {
+          "mean": 4.0775,
+          "ci95": 0.20442924376347357
+        },
+        "sell_through_pct": {
+          "mean": 95.9225,
+          "ci95": 0.20442924376347357
+        },
+        "avg_discount_sold_pct": {
+          "mean": 36.65170195362494,
+          "ci95": 0.7061407804996442
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 40.098,
+          "ci95": 6.124580917179941
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -14.036,
+          "ci95": 0.2930777655555997
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": null
+      }
+    },
+    {
+      "elasticity": 1.0,
+      "load_factor": 1.0,
+      "no_markdown": {
+        "profit": {
+          "mean": 233.688,
+          "ci95": 20.35503205032749
+        },
+        "waste_pct": {
+          "mean": 24.06,
+          "ci95": 0.8077393670764879
+        },
+        "sell_through_pct": {
+          "mean": 75.94,
+          "ci95": 0.8077393670764879
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 0.802375,
+          "ci95": 0.19387406383682065
+        },
+        "share_of_optimal_uplift": null
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": 234.525,
+          "ci95": 20.075657616101118
+        },
+        "waste_pct": {
+          "mean": 22.3275,
+          "ci95": 0.8077038838299305
+        },
+        "sell_through_pct": {
+          "mean": 77.6725,
+          "ci95": 0.8077038838299305
+        },
+        "avg_discount_sold_pct": {
+          "mean": 2.307393942541533,
+          "ci95": 0.09297751777123577
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.837,
+          "ci95": 2.415269553558349
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.693,
+          "ci95": 0.047094208838307346
+        },
+        "regret_pct_of_value": {
+          "mean": 0.7675,
+          "ci95": 0.18065258970789255
+        },
+        "share_of_optimal_uplift": null
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": 223.095,
+          "ci95": 17.52701149336785
+        },
+        "waste_pct": {
+          "mean": 12.9875,
+          "ci95": 0.7332235037534302
+        },
+        "sell_through_pct": {
+          "mean": 87.0125,
+          "ci95": 0.7332235037534302
+        },
+        "avg_discount_sold_pct": {
+          "mean": 13.96088626620422,
+          "ci95": 0.21456074599405275
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -10.593,
+          "ci95": 6.7650127463190675
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -4.429,
+          "ci95": 0.1326666730589885
+        },
+        "regret_pct_of_value": {
+          "mean": 1.24375,
+          "ci95": 0.25039767687437536
+        },
+        "share_of_optimal_uplift": null
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": -187.29719999999995,
+          "ci95": 11.258044937510638
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 42.804050000000004,
+          "ci95": 0.4690852057296099
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -420.98519999999996,
+          "ci95": 14.03413306548501
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -9.624,
+          "ci95": 0.32309574683059517
+        },
+        "regret_pct_of_value": {
+          "mean": 18.343425,
+          "ci95": 0.5047026758590152
+        },
+        "share_of_optimal_uplift": null
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": 240.741,
+          "ci95": 17.252006609971517
+        },
+        "waste_pct": {
+          "mean": 4.0,
+          "ci95": 0.2545501046076308
+        },
+        "sell_through_pct": {
+          "mean": 96.0,
+          "ci95": 0.2545501046076308
+        },
+        "avg_discount_sold_pct": {
+          "mean": 21.8022536555384,
+          "ci95": 0.6385269310502276
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 7.053,
+          "ci95": 7.869023581631579
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -8.024,
+          "ci95": 0.27412675885129917
+        },
+        "regret_pct_of_value": {
+          "mean": 0.5085,
+          "ci95": 0.27783879451966415
+        },
+        "share_of_optimal_uplift": null
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": 252.945,
+          "ci95": 18.7184366059169
+        },
+        "waste_pct": {
+          "mean": 4.255,
+          "ci95": 0.21115833822940502
+        },
+        "sell_through_pct": {
+          "mean": 95.745,
+          "ci95": 0.211158338229405
+        },
+        "avg_discount_sold_pct": {
+          "mean": 20.909250038231463,
+          "ci95": 0.7767651057615772
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 19.257,
+          "ci95": 4.652977532083695
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -7.922,
+          "ci95": 0.3061888909522071
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": null
+      }
+    },
+    {
+      "elasticity": 1.0,
+      "load_factor": 1.5,
+      "no_markdown": {
+        "profit": {
+          "mean": 793.317,
+          "ci95": 7.4882212062873705
+        },
+        "waste_pct": {
+          "mean": 1.8525,
+          "ci95": 0.29715163517013377
+        },
+        "sell_through_pct": {
+          "mean": 98.1475,
+          "ci95": 0.29715163517013377
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0125,
+          "ci95": 0.047269907384552216
+        },
+        "share_of_optimal_uplift": null
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": 790.599,
+          "ci95": 7.311086424792774
+        },
+        "waste_pct": {
+          "mean": 1.4275,
+          "ci95": 0.2574118226430877
+        },
+        "sell_through_pct": {
+          "mean": 98.5725,
+          "ci95": 0.2574118226430877
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.5904302424711148,
+          "ci95": 0.07114529349003257
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -2.718,
+          "ci95": 1.446212957112098
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.17,
+          "ci95": 0.03144302822604757
+        },
+        "regret_pct_of_value": {
+          "mean": 0.12575,
+          "ci95": 0.05620312206657233
+        },
+        "share_of_optimal_uplift": null
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": 680.007,
+          "ci95": 6.349969005005152
+        },
+        "waste_pct": {
+          "mean": 0.18,
+          "ci95": 0.08726033764847879
+        },
+        "sell_through_pct": {
+          "mean": 99.82,
+          "ci95": 0.08726033764847879
+        },
+        "avg_discount_sold_pct": {
+          "mean": 6.503619162071948,
+          "ci95": 0.23190849243055892
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -113.31,
+          "ci95": 4.739625896363285
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.669,
+          "ci95": 0.10143103428989135
+        },
+        "regret_pct_of_value": {
+          "mean": 4.73375,
+          "ci95": 0.18715765631097173
+        },
+        "share_of_optimal_uplift": null
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": 185.82540000000006,
+          "ci95": 9.797504183278448
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 27.257275,
+          "ci95": 0.40822934096993535
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -607.4916,
+          "ci95": 8.841382053878643
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.741,
+          "ci95": 0.11886065406805352
+        },
+        "regret_pct_of_value": {
+          "mean": 25.32465,
+          "ci95": 0.3614164230527665
+        },
+        "share_of_optimal_uplift": null
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": 742.104,
+          "ci95": 6.883260037365754
+        },
+        "waste_pct": {
+          "mean": 0.18,
+          "ci95": 0.05388595230536299
+        },
+        "sell_through_pct": {
+          "mean": 99.82,
+          "ci95": 0.05388595230536301
+        },
+        "avg_discount_sold_pct": {
+          "mean": 3.9066658627250734,
+          "ci95": 0.26992655879631505
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -51.213,
+          "ci95": 4.013253138989267
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.669,
+          "ci95": 0.10906718531856092
+        },
+        "regret_pct_of_value": {
+          "mean": 2.146375,
+          "ci95": 0.15594185293073337
+        },
+        "share_of_optimal_uplift": null
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": 793.617,
+          "ci95": 7.239257344896867
+        },
+        "waste_pct": {
+          "mean": 0.7975,
+          "ci95": 0.1323878957644729
+        },
+        "sell_through_pct": {
+          "mean": 99.2025,
+          "ci95": 0.1323878957644729
+        },
+        "avg_discount_sold_pct": {
+          "mean": 1.1342373837834363,
+          "ci95": 0.22912301406018018
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.3,
+          "ci95": 1.1344777772292531
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.422,
+          "ci95": 0.0871239708225692
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": null
+      }
+    },
+    {
+      "elasticity": 1.5,
+      "load_factor": 0.5,
+      "no_markdown": {
+        "profit": {
+          "mean": -718.998,
+          "ci95": 14.504186649785138
+        },
+        "waste_pct": {
+          "mean": 61.865,
+          "ci95": 0.5755629622930609
+        },
+        "sell_through_pct": {
+          "mean": 38.135,
+          "ci95": 0.5755629622930609
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 16.088125,
+          "ci95": 0.38480561919485917
+        },
+        "share_of_optimal_uplift": 0.0
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": -708.684,
+          "ci95": 14.459831573871638
+        },
+        "waste_pct": {
+          "mean": 60.41,
+          "ci95": 0.5883984702561691
+        },
+        "sell_through_pct": {
+          "mean": 39.59,
+          "ci95": 0.5883984702561691
+        },
+        "avg_discount_sold_pct": {
+          "mean": 2.771182962983084,
+          "ci95": 0.1366641898316735
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 10.314,
+          "ci95": 2.128033131747769
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.582,
+          "ci95": 0.04319840719267302
+        },
+        "regret_pct_of_value": {
+          "mean": 15.658375,
+          "ci95": 0.38130831958844325
+        },
+        "share_of_optimal_uplift": 0.02671224894137777
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": -637.557,
+          "ci95": 14.545416841580614
+        },
+        "waste_pct": {
+          "mean": 50.725,
+          "ci95": 0.6742591374126007
+        },
+        "sell_through_pct": {
+          "mean": 49.275,
+          "ci95": 0.6742591374126007
+        },
+        "avg_discount_sold_pct": {
+          "mean": 16.84278956080117,
+          "ci95": 0.2677962406369329
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 81.441,
+          "ci95": 5.181230446634423
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -4.456,
+          "ci95": 0.11454652316141407
+        },
+        "regret_pct_of_value": {
+          "mean": 12.69475,
+          "ci95": 0.37140502712008366
+        },
+        "share_of_optimal_uplift": 0.2109242065187833
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": -577.0998000000001,
+          "ci95": 8.627945031237761
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 59.045824999999994,
+          "ci95": 0.35949770963490674
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 141.8982,
+          "ci95": 9.73403869680289
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -24.746,
+          "ci95": 0.2302251849172244
+        },
+        "regret_pct_of_value": {
+          "mean": 10.1757,
+          "ci95": 0.252579558073833
+        },
+        "share_of_optimal_uplift": 0.3675024280330988
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": -406.059,
+          "ci95": 10.643701528322486
+        },
+        "waste_pct": {
+          "mean": 9.8075,
+          "ci95": 0.396434427068292
+        },
+        "sell_through_pct": {
+          "mean": 90.1925,
+          "ci95": 0.396434427068292
+        },
+        "avg_discount_sold_pct": {
+          "mean": 46.157563207770416,
+          "ci95": 0.413912262220176
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 312.939,
+          "ci95": 8.16502581796374
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -20.823,
+          "ci95": 0.22135356494602546
+        },
+        "regret_pct_of_value": {
+          "mean": 3.049,
+          "ci95": 0.21408035761815683
+        },
+        "share_of_optimal_uplift": 0.8104813332815353
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": -332.883,
+          "ci95": 7.928646785081309
+        },
+        "waste_pct": {
+          "mean": 1.2975,
+          "ci95": 0.11597578528629487
+        },
+        "sell_through_pct": {
+          "mean": 98.7025,
+          "ci95": 0.11597578528629487
+        },
+        "avg_discount_sold_pct": {
+          "mean": 48.14050058661901,
+          "ci95": 0.32227576115367396
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 386.115,
+          "ci95": 9.235334860676618
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -24.227,
+          "ci95": 0.2268937843639243
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": 1.0
+      }
+    },
+    {
+      "elasticity": 1.5,
+      "load_factor": 0.8,
+      "no_markdown": {
+        "profit": {
+          "mean": -147.021,
+          "ci95": 18.811690809093992
+        },
+        "waste_pct": {
+          "mean": 39.1675,
+          "ci95": 0.7464956670275393
+        },
+        "sell_through_pct": {
+          "mean": 60.8325,
+          "ci95": 0.7464956670275393
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 11.148,
+          "ci95": 0.4518148756132597
+        },
+        "share_of_optimal_uplift": 0.0
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": -127.518,
+          "ci95": 18.733529028081378
+        },
+        "waste_pct": {
+          "mean": 36.72,
+          "ci95": 0.7642269252999094
+        },
+        "sell_through_pct": {
+          "mean": 63.28,
+          "ci95": 0.7642269252999094
+        },
+        "avg_discount_sold_pct": {
+          "mean": 2.760709042472564,
+          "ci95": 0.1092968350927235
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 19.503,
+          "ci95": 2.572561584127721
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.979,
+          "ci95": 0.053937986250515144
+        },
+        "regret_pct_of_value": {
+          "mean": 10.335375,
+          "ci95": 0.44686557863427245
+        },
+        "share_of_optimal_uplift": 0.07289424111948326
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": -21.87,
+          "ci95": 17.745260981644275
+        },
+        "waste_pct": {
+          "mean": 21.7175,
+          "ci95": 0.8043163800079848
+        },
+        "sell_through_pct": {
+          "mean": 78.2825,
+          "ci95": 0.8043163800079848
+        },
+        "avg_discount_sold_pct": {
+          "mean": 16.776576997149423,
+          "ci95": 0.21826570679424534
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 125.151,
+          "ci95": 6.1418618503078255
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -6.98,
+          "ci95": 0.12894249853298145
+        },
+        "regret_pct_of_value": {
+          "mean": 5.933375,
+          "ci95": 0.3962833279470432
+        },
+        "share_of_optimal_uplift": 0.46776327592393246
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": -239.4492,
+          "ci95": 9.836813413616206
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 44.977050000000006,
+          "ci95": 0.40986722556734184
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -92.42819999999998,
+          "ci95": 13.311409070329846
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -15.667,
+          "ci95": 0.29859826681101576
+        },
+        "regret_pct_of_value": {
+          "mean": 14.999175,
+          "ci95": 0.31649260835516274
+        },
+        "share_of_optimal_uplift": -0.34545882669537137
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": 107.028,
+          "ci95": 12.106047383826196
+        },
+        "waste_pct": {
+          "mean": 2.57,
+          "ci95": 0.1760257402234719
+        },
+        "sell_through_pct": {
+          "mean": 97.43,
+          "ci95": 0.17602574022347187
+        },
+        "avg_discount_sold_pct": {
+          "mean": 28.576098701438486,
+          "ci95": 0.498789495267301
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 254.049,
+          "ci95": 10.023308714766292
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -14.639,
+          "ci95": 0.29085171473856974
+        },
+        "regret_pct_of_value": {
+          "mean": 0.562625,
+          "ci95": 0.18310608380909388
+        },
+        "share_of_optimal_uplift": 0.9495313060638678
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": 120.531,
+          "ci95": 11.126784933806602
+        },
+        "waste_pct": {
+          "mean": 1.1625,
+          "ci95": 0.11442526334202115
+        },
+        "sell_through_pct": {
+          "mean": 98.8375,
+          "ci95": 0.11442526334202116
+        },
+        "avg_discount_sold_pct": {
+          "mean": 29.106702328847064,
+          "ci95": 0.4534029664864613
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 267.552,
+          "ci95": 10.843557014718234
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -15.202,
+          "ci95": 0.2917659670577313
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": 1.0
+      }
+    },
+    {
+      "elasticity": 1.5,
+      "load_factor": 1.0,
+      "no_markdown": {
+        "profit": {
+          "mean": 233.688,
+          "ci95": 20.35503205032749
+        },
+        "waste_pct": {
+          "mean": 24.06,
+          "ci95": 0.8077393670764879
+        },
+        "sell_through_pct": {
+          "mean": 75.94,
+          "ci95": 0.8077393670764879
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 6.47,
+          "ci95": 0.41227874050194474
+        },
+        "share_of_optimal_uplift": 0.0
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": 255.675,
+          "ci95": 20.044991355664102
+        },
+        "waste_pct": {
+          "mean": 21.1525,
+          "ci95": 0.807975212945753
+        },
+        "sell_through_pct": {
+          "mean": 78.8475,
+          "ci95": 0.807975212945753
+        },
+        "avg_discount_sold_pct": {
+          "mean": 2.7230720547717957,
+          "ci95": 0.09898083542889143
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 21.987,
+          "ci95": 2.7260868575165254
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -1.163,
+          "ci95": 0.05732074491314115
+        },
+        "regret_pct_of_value": {
+          "mean": 5.553875,
+          "ci95": 0.39746272950091477
+        },
+        "share_of_optimal_uplift": 0.14159582689335407
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": 325.521,
+          "ci95": 15.27073549541165
+        },
+        "waste_pct": {
+          "mean": 6.98,
+          "ci95": 0.5897781189477868
+        },
+        "sell_through_pct": {
+          "mean": 93.02,
+          "ci95": 0.5897781189477869
+        },
+        "avg_discount_sold_pct": {
+          "mean": 15.287114607372049,
+          "ci95": 0.25089677782937364
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 91.833,
+          "ci95": 8.626270473889994
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -6.832,
+          "ci95": 0.18855802080210962
+        },
+        "regret_pct_of_value": {
+          "mean": 2.643625,
+          "ci95": 0.2789724269080189
+        },
+        "share_of_optimal_uplift": 0.591402627511592
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": -64.40399999999998,
+          "ci95": 9.86189202041661
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 37.6835,
+          "ci95": 0.41091216751735865
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -298.092,
+          "ci95": 14.712379049491402
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -9.624,
+          "ci95": 0.32309574683059517
+        },
+        "regret_pct_of_value": {
+          "mean": 18.8905,
+          "ci95": 0.34223392889613924
+        },
+        "share_of_optimal_uplift": -1.9197063369397214
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": 388.968,
+          "ci95": 12.808471233552515
+        },
+        "waste_pct": {
+          "mean": 1.265,
+          "ci95": 0.12363163195728034
+        },
+        "sell_through_pct": {
+          "mean": 98.735,
+          "ci95": 0.12363163195728033
+        },
+        "avg_discount_sold_pct": {
+          "mean": 17.714514676113357,
+          "ci95": 0.5121361311006737
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 155.28,
+          "ci95": 9.894689772046673
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -9.118,
+          "ci95": 0.31093806721474815
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": 1.0
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": 388.968,
+          "ci95": 12.808471233552515
+        },
+        "waste_pct": {
+          "mean": 1.265,
+          "ci95": 0.12363163195728034
+        },
+        "sell_through_pct": {
+          "mean": 98.735,
+          "ci95": 0.12363163195728033
+        },
+        "avg_discount_sold_pct": {
+          "mean": 17.714514676113357,
+          "ci95": 0.5121361311006737
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 155.28,
+          "ci95": 9.894689772046673
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -9.118,
+          "ci95": 0.31093806721474815
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": 1.0
+      }
+    },
+    {
+      "elasticity": 1.5,
+      "load_factor": 1.5,
+      "no_markdown": {
+        "profit": {
+          "mean": 793.317,
+          "ci95": 7.4882212062873705
+        },
+        "waste_pct": {
+          "mean": 1.8525,
+          "ci95": 0.29715163517013377
+        },
+        "sell_through_pct": {
+          "mean": 98.1475,
+          "ci95": 0.29715163517013377
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 0.33525,
+          "ci95": 0.10268936282369824
+        },
+        "share_of_optimal_uplift": null
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": 795.639,
+          "ci95": 6.747761974292522
+        },
+        "waste_pct": {
+          "mean": 1.1475,
+          "ci95": 0.23017097529416664
+        },
+        "sell_through_pct": {
+          "mean": 98.8525,
+          "ci95": 0.23017097529416666
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.6731065931919034,
+          "ci95": 0.07990505566131134
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 2.322,
+          "ci95": 1.6816874087910887
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.282,
+          "ci95": 0.043781985608967795
+        },
+        "regret_pct_of_value": {
+          "mean": 0.2385,
+          "ci95": 0.08644578834577613
+        },
+        "share_of_optimal_uplift": null
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": 690.93,
+          "ci95": 5.302263860409571
+        },
+        "waste_pct": {
+          "mean": 0.0175,
+          "ci95": 0.029800697837325748
+        },
+        "sell_through_pct": {
+          "mean": 99.9825,
+          "ci95": 0.029800697837325744
+        },
+        "avg_discount_sold_pct": {
+          "mean": 6.195505279034691,
+          "ci95": 0.2168571822751875
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -102.387,
+          "ci95": 5.200601963714835
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.734,
+          "ci95": 0.11659583156501925
+        },
+        "regret_pct_of_value": {
+          "mean": 4.601375,
+          "ci95": 0.16013228366024523
+        },
+        "share_of_optimal_uplift": null
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": 257.78040000000004,
+          "ci95": 8.383730724224105
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 24.25915,
+          "ci95": 0.34932211350933773
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -535.5366,
+          "ci95": 8.11630733847696
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.741,
+          "ci95": 0.11886065406805352
+        },
+        "regret_pct_of_value": {
+          "mean": 22.649275,
+          "ci95": 0.30498541852894256
+        },
+        "share_of_optimal_uplift": null
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": 758.943,
+          "ci95": 5.142218634629213
+        },
+        "waste_pct": {
+          "mean": 0.0775,
+          "ci95": 0.03178626679490306
+        },
+        "sell_through_pct": {
+          "mean": 99.9225,
+          "ci95": 0.03178626679490306
+        },
+        "avg_discount_sold_pct": {
+          "mean": 3.300969918298866,
+          "ci95": 0.20772925076757642
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -34.374,
+          "ci95": 4.42710939819449
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.71,
+          "ci95": 0.11514647780697138
+        },
+        "regret_pct_of_value": {
+          "mean": 1.7675,
+          "ci95": 0.13148180244571636
+        },
+        "share_of_optimal_uplift": null
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": 801.363,
+          "ci95": 5.724862598873931
+        },
+        "waste_pct": {
+          "mean": 0.3625,
+          "ci95": 0.07843539929051081
+        },
+        "sell_through_pct": {
+          "mean": 99.6375,
+          "ci95": 0.0784353992905108
+        },
+        "avg_discount_sold_pct": {
+          "mean": 1.2485891539312592,
+          "ci95": 0.2000044657033462
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 8.046,
+          "ci95": 2.4645447077687574
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.596,
+          "ci95": 0.10213649140868936
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": null
+      }
+    },
+    {
+      "elasticity": 2.0,
+      "load_factor": 0.5,
+      "no_markdown": {
+        "profit": {
+          "mean": -718.998,
+          "ci95": 14.504186649785138
+        },
+        "waste_pct": {
+          "mean": 61.865,
+          "ci95": 0.5755629622930609
+        },
+        "sell_through_pct": {
+          "mean": 38.135,
+          "ci95": 0.5755629622930609
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 25.05025,
+          "ci95": 0.40146893176567605
+        },
+        "share_of_optimal_uplift": 0.0
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": -694.869,
+          "ci95": 14.54704808804791
+        },
+        "waste_pct": {
+          "mean": 59.6425,
+          "ci95": 0.5946443907592683
+        },
+        "sell_through_pct": {
+          "mean": 40.3575,
+          "ci95": 0.5946443907592683
+        },
+        "avg_discount_sold_pct": {
+          "mean": 3.2847630126540275,
+          "ci95": 0.14512055255534576
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 24.129,
+          "ci95": 2.3192760148735143
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.889,
+          "ci95": 0.0495580997582802
+        },
+        "regret_pct_of_value": {
+          "mean": 24.044875,
+          "ci95": 0.4010739054346413
+        },
+        "share_of_optimal_uplift": 0.04013432999670665
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": -542.733,
+          "ci95": 15.02219525022603
+        },
+        "waste_pct": {
+          "mean": 44.5975,
+          "ci95": 0.7150369953328952
+        },
+        "sell_through_pct": {
+          "mean": 55.4025,
+          "ci95": 0.7150369953328952
+        },
+        "avg_discount_sold_pct": {
+          "mean": 19.451343170919632,
+          "ci95": 0.2728521676942338
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 176.265,
+          "ci95": 5.781190309775129
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -6.907,
+          "ci95": 0.13858392513529807
+        },
+        "regret_pct_of_value": {
+          "mean": 17.705875,
+          "ci95": 0.4079413210759805
+        },
+        "share_of_optimal_uplift": 0.2931856967495336
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": -441.9264,
+          "ci95": 8.272700686432561
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 53.413599999999995,
+          "ci95": 0.3446958619346901
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 277.0716,
+          "ci95": 10.002888143588745
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -24.746,
+          "ci95": 0.2302251849172244
+        },
+        "regret_pct_of_value": {
+          "mean": 13.505600000000001,
+          "ci95": 0.23530153936991965
+        },
+        "share_of_optimal_uplift": 0.4608596720591612
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": -173.94,
+          "ci95": 8.547774531167494
+        },
+        "waste_pct": {
+          "mean": 2.2175,
+          "ci95": 0.16698811736570163
+        },
+        "sell_through_pct": {
+          "mean": 97.7825,
+          "ci95": 0.1669881173657016
+        },
+        "avg_discount_sold_pct": {
+          "mean": 40.78864059251559,
+          "ci95": 0.3708851338449226
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 545.058,
+          "ci95": 8.917685463060225
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -23.859,
+          "ci95": 0.2383145849330078
+        },
+        "regret_pct_of_value": {
+          "mean": 2.3395,
+          "ci95": 0.1661080155996286
+        },
+        "share_of_optimal_uplift": 0.9066077184858434
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": -117.792,
+          "ci95": 7.081264823046213
+        },
+        "waste_pct": {
+          "mean": 0.625,
+          "ci95": 0.08196043260325382
+        },
+        "sell_through_pct": {
+          "mean": 99.375,
+          "ci95": 0.08196043260325382
+        },
+        "avg_discount_sold_pct": {
+          "mean": 39.50376320348689,
+          "ci95": 0.28741498590869125
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 601.206,
+          "ci95": 9.635254362376225
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -24.496,
+          "ci95": 0.22747363009102128
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": 1.0
+      }
+    },
+    {
+      "elasticity": 2.0,
+      "load_factor": 0.8,
+      "no_markdown": {
+        "profit": {
+          "mean": -147.021,
+          "ci95": 18.811690809093992
+        },
+        "waste_pct": {
+          "mean": 39.1675,
+          "ci95": 0.7464956670275393
+        },
+        "sell_through_pct": {
+          "mean": 60.8325,
+          "ci95": 0.7464956670275393
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 17.254125,
+          "ci95": 0.4994915155754969
+        },
+        "share_of_optimal_uplift": 0.0
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": -105.738,
+          "ci95": 18.84611484059764
+        },
+        "waste_pct": {
+          "mean": 35.51,
+          "ci95": 0.7722627464727206
+        },
+        "sell_through_pct": {
+          "mean": 64.49,
+          "ci95": 0.7722627464727205
+        },
+        "avg_discount_sold_pct": {
+          "mean": 3.2717143552925947,
+          "ci95": 0.11598798973310935
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 41.283,
+          "ci95": 2.6732252450005234
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -1.463,
+          "ci95": 0.05982215927514102
+        },
+        "regret_pct_of_value": {
+          "mean": 15.534,
+          "ci95": 0.4987110558506074
+        },
+        "share_of_optimal_uplift": 0.09969355154202254
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": 112.878,
+          "ci95": 16.90739999051495
+        },
+        "waste_pct": {
+          "mean": 13.245,
+          "ci95": 0.7482175254733247
+        },
+        "sell_through_pct": {
+          "mean": 86.755,
+          "ci95": 0.7482175254733249
+        },
+        "avg_discount_sold_pct": {
+          "mean": 18.974047195272213,
+          "ci95": 0.2280252332184275
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 259.899,
+          "ci95": 7.17568559447731
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -10.369,
+          "ci95": 0.15915190866726178
+        },
+        "regret_pct_of_value": {
+          "mean": 6.425,
+          "ci95": 0.42037559740414626
+        },
+        "share_of_optimal_uplift": 0.6276252780132289
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": -126.11700000000002,
+          "ci95": 8.778678694494678
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 40.254875,
+          "ci95": 0.3657782789372782
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 20.903999999999996,
+          "ci95": 13.885242201803797
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -15.667,
+          "ci95": 0.29859826681101576
+        },
+        "regret_pct_of_value": {
+          "mean": 16.383125,
+          "ci95": 0.27340088855238975
+        },
+        "share_of_optimal_uplift": 0.05048068215571632
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": 254.592,
+          "ci95": 9.779300145635988
+        },
+        "waste_pct": {
+          "mean": 0.985,
+          "ci95": 0.10103856903397054
+        },
+        "sell_through_pct": {
+          "mean": 99.015,
+          "ci95": 0.10103856903397056
+        },
+        "avg_discount_sold_pct": {
+          "mean": 23.587732647627384,
+          "ci95": 0.404798652075755
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 401.613,
+          "ci95": 11.319677214357608
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -15.273,
+          "ci95": 0.29571479610299223
+        },
+        "regret_pct_of_value": {
+          "mean": 0.52025,
+          "ci95": 0.14597163670598007
+        },
+        "share_of_optimal_uplift": 0.969847790021227
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": 267.078,
+          "ci95": 8.998150638359874
+        },
+        "waste_pct": {
+          "mean": 0.685,
+          "ci95": 0.08971942272894323
+        },
+        "sell_through_pct": {
+          "mean": 99.315,
+          "ci95": 0.08971942272894322
+        },
+        "avg_discount_sold_pct": {
+          "mean": 23.32019373624637,
+          "ci95": 0.3634441975995124
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 414.099,
+          "ci95": 11.987796373811927
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -15.393,
+          "ci95": 0.29226213075709057
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": 1.0
+      }
+    },
+    {
+      "elasticity": 2.0,
+      "load_factor": 1.0,
+      "no_markdown": {
+        "profit": {
+          "mean": 233.688,
+          "ci95": 20.35503205032749
+        },
+        "waste_pct": {
+          "mean": 24.06,
+          "ci95": 0.8077393670764879
+        },
+        "sell_through_pct": {
+          "mean": 75.94,
+          "ci95": 0.8077393670764879
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 10.303125,
+          "ci95": 0.4974590361044586
+        },
+        "share_of_optimal_uplift": 0.0
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": 277.14,
+          "ci95": 19.89720604175642
+        },
+        "waste_pct": {
+          "mean": 19.96,
+          "ci95": 0.8022026817348484
+        },
+        "sell_through_pct": {
+          "mean": 80.04,
+          "ci95": 0.8022026817348485
+        },
+        "avg_discount_sold_pct": {
+          "mean": 3.135018362661558,
+          "ci95": 0.10673554416171001
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 43.452,
+          "ci95": 2.79567753194395
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -1.64,
+          "ci95": 0.06337336367294405
+        },
+        "regret_pct_of_value": {
+          "mean": 8.492625,
+          "ci95": 0.47630993910064595
+        },
+        "share_of_optimal_uplift": 0.17572338489535938
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": 407.358,
+          "ci95": 11.809616652315697
+        },
+        "waste_pct": {
+          "mean": 2.66,
+          "ci95": 0.35844614473959496
+        },
+        "sell_through_pct": {
+          "mean": 97.34,
+          "ci95": 0.35844614473959496
+        },
+        "avg_discount_sold_pct": {
+          "mean": 15.74794788618882,
+          "ci95": 0.2945791743997657
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 173.67,
+          "ci95": 10.949048283722165
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -8.56,
+          "ci95": 0.2527033938142605
+        },
+        "regret_pct_of_value": {
+          "mean": 3.066875,
+          "ci95": 0.2218751855601305
+        },
+        "share_of_optimal_uplift": 0.7023354564755838
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": 30.899400000000018,
+          "ci95": 8.511288708464301
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 33.71252499999999,
+          "ci95": 0.35463702951934567
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -202.78859999999997,
+          "ci95": 15.479333501683914
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -9.624,
+          "ci95": 0.32309574683059517
+        },
+        "regret_pct_of_value": {
+          "mean": 18.75265,
+          "ci95": 0.28676915714534895
+        },
+        "share_of_optimal_uplift": -0.8200934182590232
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": 479.79,
+          "ci95": 10.12360362510298
+        },
+        "waste_pct": {
+          "mean": 0.455,
+          "ci95": 0.06773123563231577
+        },
+        "sell_through_pct": {
+          "mean": 99.545,
+          "ci95": 0.06773123563231576
+        },
+        "avg_discount_sold_pct": {
+          "mean": 14.602834345479083,
+          "ci95": 0.41443564926056653
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 246.102,
+          "ci95": 11.760636900350912
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -9.442,
+          "ci95": 0.31890295695329257
+        },
+        "regret_pct_of_value": {
+          "mean": 0.048875,
+          "ci95": 0.09443874559546334
+        },
+        "share_of_optimal_uplift": 0.9952562936002426
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": 480.963,
+          "ci95": 10.009773799180495
+        },
+        "waste_pct": {
+          "mean": 0.4925,
+          "ci95": 0.0740563991850823
+        },
+        "sell_through_pct": {
+          "mean": 99.5075,
+          "ci95": 0.0740563991850823
+        },
+        "avg_discount_sold_pct": {
+          "mean": 14.521873484820853,
+          "ci95": 0.4072763512315112
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 247.275,
+          "ci95": 11.939016866507004
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -9.427,
+          "ci95": 0.31823926776113776
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": 1.0
+      }
+    },
+    {
+      "elasticity": 2.0,
+      "load_factor": 1.5,
+      "no_markdown": {
+        "profit": {
+          "mean": 793.317,
+          "ci95": 7.4882212062873705
+        },
+        "waste_pct": {
+          "mean": 1.8525,
+          "ci95": 0.29715163517013377
+        },
+        "sell_through_pct": {
+          "mean": 98.1475,
+          "ci95": 0.29715163517013377
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 0.621625,
+          "ci95": 0.14401369939136827
+        },
+        "share_of_optimal_uplift": null
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": 800.454,
+          "ci95": 6.115586181153326
+        },
+        "waste_pct": {
+          "mean": 0.88,
+          "ci95": 0.1992649780856925
+        },
+        "sell_through_pct": {
+          "mean": 99.12,
+          "ci95": 0.19926497808569246
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.7506950614466469,
+          "ci95": 0.08873186567940426
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 7.137,
+          "ci95": 2.126822816574691
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.389,
+          "ci95": 0.05709381183411867
+        },
+        "regret_pct_of_value": {
+          "mean": 0.32425,
+          "ci95": 0.09964924204699473
+        },
+        "share_of_optimal_uplift": null
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": 698.502,
+          "ci95": 4.670916979315867
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 5.89575,
+          "ci95": 0.19462154080482777
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -94.815,
+          "ci95": 5.4124762020241235
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.741,
+          "ci95": 0.11886065406805352
+        },
+        "regret_pct_of_value": {
+          "mean": 4.57225,
+          "ci95": 0.13827997779924667
+        },
+        "share_of_optimal_uplift": null
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": 312.27840000000003,
+          "ci95": 7.336727275543694
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 21.988400000000002,
+          "ci95": 0.30569696981432065
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -481.0386,
+          "ci95": 7.707779659557085
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.741,
+          "ci95": 0.11886065406805352
+        },
+        "regret_pct_of_value": {
+          "mean": 20.664900000000003,
+          "ci95": 0.26701110569965236
+        },
+        "share_of_optimal_uplift": null
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": 768.783,
+          "ci95": 4.164802661652543
+        },
+        "waste_pct": {
+          "mean": 0.0325,
+          "ci95": 0.018879850602130273
+        },
+        "sell_through_pct": {
+          "mean": 99.9675,
+          "ci95": 0.018879850602130266
+        },
+        "avg_discount_sold_pct": {
+          "mean": 2.9349932523616733,
+          "ci95": 0.17078002868561915
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -24.534,
+          "ci95": 4.910358743197619
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.728,
+          "ci95": 0.11726625448115942
+        },
+        "regret_pct_of_value": {
+          "mean": 1.643875,
+          "ci95": 0.10801765809086232
+        },
+        "share_of_optimal_uplift": null
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": 808.236,
+          "ci95": 4.557690612708105
+        },
+        "waste_pct": {
+          "mean": 0.16,
+          "ci95": 0.046998126173964254
+        },
+        "sell_through_pct": {
+          "mean": 99.84,
+          "ci95": 0.04699812617396425
+        },
+        "avg_discount_sold_pct": {
+          "mean": 1.1622458419958421,
+          "ci95": 0.1736647396466847
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 14.919,
+          "ci95": 3.456328785392839
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.677,
+          "ci95": 0.11218234170934119
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": null
+      }
+    },
+    {
+      "elasticity": 3.0,
+      "load_factor": 0.5,
+      "no_markdown": {
+        "profit": {
+          "mean": -718.998,
+          "ci95": 14.504186649785138
+        },
+        "waste_pct": {
+          "mean": 61.865,
+          "ci95": 0.5755629622930609
+        },
+        "sell_through_pct": {
+          "mean": 38.135,
+          "ci95": 0.5755629622930609
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 35.848875,
+          "ci95": 0.4424687068929898
+        },
+        "share_of_optimal_uplift": 0.0
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": -660.624,
+          "ci95": 14.780639982797073
+        },
+        "waste_pct": {
+          "mean": 57.74,
+          "ci95": 0.6120566126896573
+        },
+        "sell_through_pct": {
+          "mean": 42.26,
+          "ci95": 0.6120566126896573
+        },
+        "avg_discount_sold_pct": {
+          "mean": 4.464891366490108,
+          "ci95": 0.16621390035100847
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 58.374,
+          "ci95": 2.6339833996644906
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -1.65,
+          "ci95": 0.0628585331931568
+        },
+        "regret_pct_of_value": {
+          "mean": 33.416625,
+          "ci95": 0.4509638920631226
+        },
+        "share_of_optimal_uplift": 0.06784731738443678
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": -262.236,
+          "ci95": 15.928607057474856
+        },
+        "waste_pct": {
+          "mean": 25.935,
+          "ci95": 0.8070770537009527
+        },
+        "sell_through_pct": {
+          "mean": 74.065,
+          "ci95": 0.8070770537009526
+        },
+        "avg_discount_sold_pct": {
+          "mean": 25.22565741396728,
+          "ci95": 0.24196435000348127
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 456.762,
+          "ci95": 6.980758527755594
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -14.372,
+          "ci95": 0.18863794819998736
+        },
+        "regret_pct_of_value": {
+          "mean": 16.817125,
+          "ci95": 0.48465755360877755
+        },
+        "share_of_optimal_uplift": 0.5308883472633381
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": -223.1634,
+          "ci95": 7.028031075541505
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 44.298474999999996,
+          "ci95": 0.2928346281475627
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 495.83459999999997,
+          "ci95": 10.755369165228242
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -24.746,
+          "ci95": 0.2302251849172244
+        },
+        "regret_pct_of_value": {
+          "mean": 15.1891,
+          "ci95": 0.21095099249526827
+        },
+        "share_of_optimal_uplift": 0.5763019062662357
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": 106.182,
+          "ci95": 6.2248889130667715
+        },
+        "waste_pct": {
+          "mean": 0.415,
+          "ci95": 0.06324808898900235
+        },
+        "sell_through_pct": {
+          "mean": 99.585,
+          "ci95": 0.06324808898900236
+        },
+        "avg_discount_sold_pct": {
+          "mean": 30.261404183535763,
+          "ci95": 0.2606939897470869
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 825.18,
+          "ci95": 10.265372402612794
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -24.58,
+          "ci95": 0.23190701115279333
+        },
+        "regret_pct_of_value": {
+          "mean": 1.466375,
+          "ci95": 0.11612516613630822
+        },
+        "share_of_optimal_uplift": 0.9590956480503224
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": 141.375,
+          "ci95": 5.471361997703123
+        },
+        "waste_pct": {
+          "mean": 0.2925,
+          "ci95": 0.05950191247000039
+        },
+        "sell_through_pct": {
+          "mean": 99.7075,
+          "ci95": 0.0595019124700004
+        },
+        "avg_discount_sold_pct": {
+          "mean": 28.88898873873874,
+          "ci95": 0.22112710934077828
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 860.373,
+          "ci95": 10.619248965431757
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -24.629,
+          "ci95": 0.22863184479607135
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": 1.0
+      }
+    },
+    {
+      "elasticity": 3.0,
+      "load_factor": 0.8,
+      "no_markdown": {
+        "profit": {
+          "mean": -147.021,
+          "ci95": 18.811690809093992
+        },
+        "waste_pct": {
+          "mean": 39.1675,
+          "ci95": 0.7464956670275393
+        },
+        "sell_through_pct": {
+          "mean": 60.8325,
+          "ci95": 0.7464956670275393
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 24.07225,
+          "ci95": 0.5698648437112067
+        },
+        "share_of_optimal_uplift": 0.0
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": -52.233,
+          "ci95": 19.12646123767944
+        },
+        "waste_pct": {
+          "mean": 32.5375,
+          "ci95": 0.7923911480332687
+        },
+        "sell_through_pct": {
+          "mean": 67.4625,
+          "ci95": 0.7923911480332687
+        },
+        "avg_discount_sold_pct": {
+          "mean": 4.445125900761916,
+          "ci95": 0.12977380186698437
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 94.788,
+          "ci95": 2.7463624856949296
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -2.652,
+          "ci95": 0.07072852747087414
+        },
+        "regret_pct_of_value": {
+          "mean": 20.12275,
+          "ci95": 0.5815594154991007
+        },
+        "share_of_optimal_uplift": 0.16406858519664755
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": 323.178,
+          "ci95": 9.9937751021893
+        },
+        "waste_pct": {
+          "mean": 1.28,
+          "ci95": 0.24726326391456066
+        },
+        "sell_through_pct": {
+          "mean": 98.72,
+          "ci95": 0.24726326391456066
+        },
+        "avg_discount_sold_pct": {
+          "mean": 20.515677583458924,
+          "ci95": 0.31197064776416134
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 470.199,
+          "ci95": 10.832568234068232
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -15.155,
+          "ci95": 0.26230985345430546
+        },
+        "regret_pct_of_value": {
+          "mean": 4.480625,
+          "ci95": 0.23117373438573174
+        },
+        "share_of_optimal_uplift": 0.8138676276625574
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": 40.72140000000003,
+          "ci95": 7.0123020544734125
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 33.30327499999999,
+          "ci95": 0.29217925226972546
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 187.74240000000003,
+          "ci95": 14.89869862555345
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -15.667,
+          "ci95": 0.29859826681101576
+        },
+        "regret_pct_of_value": {
+          "mean": 16.24965,
+          "ci95": 0.2201966889970175
+        },
+        "share_of_optimal_uplift": 0.3249633914569681
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": 417.675,
+          "ci95": 6.9922087568306415
+        },
+        "waste_pct": {
+          "mean": 0.2075,
+          "ci95": 0.04276978330976631
+        },
+        "sell_through_pct": {
+          "mean": 99.7925,
+          "ci95": 0.04276978330976631
+        },
+        "avg_discount_sold_pct": {
+          "mean": 17.4136282051282,
+          "ci95": 0.29130320303113105
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 564.696,
+          "ci95": 13.088157137196296
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -15.584,
+          "ci95": 0.2983201779950512
+        },
+        "regret_pct_of_value": {
+          "mean": 0.54325,
+          "ci95": 0.10756617372031428
+        },
+        "share_of_optimal_uplift": 0.977432520848695
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": 430.713,
+          "ci95": 6.4830315637598375
+        },
+        "waste_pct": {
+          "mean": 0.2975,
+          "ci95": 0.0581801454047626
+        },
+        "sell_through_pct": {
+          "mean": 99.7025,
+          "ci95": 0.05818014540476261
+        },
+        "avg_discount_sold_pct": {
+          "mean": 16.793626846482113,
+          "ci95": 0.26293688586966896
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 577.734,
+          "ci95": 13.67675624906896
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -15.548,
+          "ci95": 0.2957747705069999
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": 1.0
+      }
+    },
+    {
+      "elasticity": 3.0,
+      "load_factor": 1.0,
+      "no_markdown": {
+        "profit": {
+          "mean": 233.688,
+          "ci95": 20.35503205032749
+        },
+        "waste_pct": {
+          "mean": 24.06,
+          "ci95": 0.8077393670764879
+        },
+        "sell_through_pct": {
+          "mean": 75.94,
+          "ci95": 0.8077393670764879
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 14.54175,
+          "ci95": 0.6044823732257547
+        },
+        "share_of_optimal_uplift": 0.0
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": 339.285,
+          "ci95": 19.3152984837604
+        },
+        "waste_pct": {
+          "mean": 16.5075,
+          "ci95": 0.7762826370869328
+        },
+        "sell_through_pct": {
+          "mean": 83.4925,
+          "ci95": 0.7762826370869328
+        },
+        "avg_discount_sold_pct": {
+          "mean": 4.269476215658047,
+          "ci95": 0.12136450050721817
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 105.597,
+          "ci95": 3.510462572633336
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -3.021,
+          "ci95": 0.0843121153049026
+        },
+        "regret_pct_of_value": {
+          "mean": 10.141875,
+          "ci95": 0.5600639155568621
+        },
+        "share_of_optimal_uplift": 0.30256846665635156
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": 496.932,
+          "ci95": 7.513448331403516
+        },
+        "waste_pct": {
+          "mean": 0.02,
+          "ci95": 0.02188932393890918
+        },
+        "sell_through_pct": {
+          "mean": 99.98,
+          "ci95": 0.02188932393890918
+        },
+        "avg_discount_sold_pct": {
+          "mean": 14.2781386001386,
+          "ci95": 0.3107568361547958
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 263.244,
+          "ci95": 14.035492516812223
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -9.616,
+          "ci95": 0.3220820210111993
+        },
+        "regret_pct_of_value": {
+          "mean": 3.57325,
+          "ci95": 0.16090400431221005
+        },
+        "share_of_optimal_uplift": 0.7542764797909467
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": 167.3874,
+          "ci95": 7.030057999454576
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 28.025525000000002,
+          "ci95": 0.29291908331060734
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -66.30059999999997,
+          "ci95": 16.41900010001551
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -9.624,
+          "ci95": 0.32309574683059517
+        },
+        "regret_pct_of_value": {
+          "mean": 17.304274999999993,
+          "ci95": 0.23195885345693543
+        },
+        "share_of_optimal_uplift": -0.18997197723795267
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": 576.318,
+          "ci95": 7.177321529427141
+        },
+        "waste_pct": {
+          "mean": 0.115,
+          "ci95": 0.03247629211516532
+        },
+        "sell_through_pct": {
+          "mean": 99.885,
+          "ci95": 0.03247629211516531
+        },
+        "avg_discount_sold_pct": {
+          "mean": 10.878865384615386,
+          "ci95": 0.29732619740598487
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 342.63,
+          "ci95": 14.092059613225551
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -9.578,
+          "ci95": 0.32207827203789907
+        },
+        "regret_pct_of_value": {
+          "mean": 0.2655,
+          "ci95": 0.09040094073451718
+        },
+        "share_of_optimal_uplift": 0.9817422249729226
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": 582.69,
+          "ci95": 6.862459270894413
+        },
+        "waste_pct": {
+          "mean": 0.28,
+          "ci95": 0.05993355145985085
+        },
+        "sell_through_pct": {
+          "mean": 99.72,
+          "ci95": 0.05993355145985086
+        },
+        "avg_discount_sold_pct": {
+          "mean": 10.461280136411716,
+          "ci95": 0.2750041322382947
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 349.002,
+          "ci95": 14.507576957418113
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -9.512,
+          "ci95": 0.31905497659131987
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": 1.0
+      }
+    },
+    {
+      "elasticity": 3.0,
+      "load_factor": 1.5,
+      "no_markdown": {
+        "profit": {
+          "mean": 793.317,
+          "ci95": 7.4882212062873705
+        },
+        "waste_pct": {
+          "mean": 1.8525,
+          "ci95": 0.29715163517013377
+        },
+        "sell_through_pct": {
+          "mean": 98.1475,
+          "ci95": 0.29715163517013377
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "regret_pct_of_value": {
+          "mean": 0.958375,
+          "ci95": 0.18515829675613413
+        },
+        "share_of_optimal_uplift": null
+      },
+      "late_clearance": {
+        "profit": {
+          "mean": 808.194,
+          "ci95": 4.913569118739149
+        },
+        "waste_pct": {
+          "mean": 0.45,
+          "ci95": 0.14103391991491468
+        },
+        "sell_through_pct": {
+          "mean": 99.55,
+          "ci95": 0.14103391991491468
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.8708658039089007,
+          "ci95": 0.10371883835820676
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 14.877,
+          "ci95": 3.25851978315474
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.561,
+          "ci95": 0.08315758408100966
+        },
+        "regret_pct_of_value": {
+          "mean": 0.3385,
+          "ci95": 0.09309262169804124
+        },
+        "share_of_optimal_uplift": null
+      },
+      "fixed_step": {
+        "profit": {
+          "mean": 708.234,
+          "ci95": 3.915989289140493
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 5.49025,
+          "ci95": 0.16316622038085382
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -85.083,
+          "ci95": 5.745393158711226
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.741,
+          "ci95": 0.11886065406805352
+        },
+        "regret_pct_of_value": {
+          "mean": 4.5035,
+          "ci95": 0.1187419013218566
+        },
+        "share_of_optimal_uplift": null
+      },
+      "sigmoid_rule": {
+        "profit": {
+          "mean": 391.578,
+          "ci95": 5.680373921106707
+        },
+        "waste_pct": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "sell_through_pct": {
+          "mean": 100.0,
+          "ci95": 0.0
+        },
+        "avg_discount_sold_pct": {
+          "mean": 18.68425,
+          "ci95": 0.23668224671277946
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -401.739,
+          "ci95": 7.1847162686237676
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.741,
+          "ci95": 0.11886065406805352
+        },
+        "regret_pct_of_value": {
+          "mean": 17.6975,
+          "ci95": 0.210642388007793
+        },
+        "share_of_optimal_uplift": null
+      },
+      "dp_prior": {
+        "profit": {
+          "mean": 782.25,
+          "ci95": 3.0237264223929845
+        },
+        "waste_pct": {
+          "mean": 0.01,
+          "ci95": 0.009785274221583757
+        },
+        "sell_through_pct": {
+          "mean": 99.99,
+          "ci95": 0.009785274221583755
+        },
+        "avg_discount_sold_pct": {
+          "mean": 2.396141025641026,
+          "ci95": 0.12514168066983827
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": -11.067,
+          "ci95": 5.525790585812663
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.737,
+          "ci95": 0.11837294168399687
+        },
+        "regret_pct_of_value": {
+          "mean": 1.4195,
+          "ci95": 0.08682644414579584
+        },
+        "share_of_optimal_uplift": null
+      },
+      "dp_optimal": {
+        "profit": {
+          "mean": 816.318,
+          "ci95": 3.370359945198999
+        },
+        "waste_pct": {
+          "mean": 0.095,
+          "ci95": 0.03416133130538909
+        },
+        "sell_through_pct": {
+          "mean": 99.905,
+          "ci95": 0.03416133130538909
+        },
+        "avg_discount_sold_pct": {
+          "mean": 0.8899294871794872,
+          "ci95": 0.13007635882488655
+        },
+        "profit_delta_vs_no_markdown": {
+          "mean": 23.001,
+          "ci95": 4.443799122147219
+        },
+        "waste_units_delta_vs_no_markdown": {
+          "mean": -0.703,
+          "ci95": 0.11482695125419962
+        },
+        "regret_pct_of_value": {
+          "mean": 0.0,
+          "ci95": 0.0
+        },
+        "share_of_optimal_uplift": null
+      }
+    }
+  ]
+}
