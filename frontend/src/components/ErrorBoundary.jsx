@@ -1,6 +1,9 @@
 import React from 'react';
-import { AlertTriangle } from 'lucide-react';
 
+/**
+ * Last-resort screen. Styled with the semantic Tailwind classes so it reads in
+ * day and night mode even when the rest of the app has failed to render.
+ */
 export default class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
@@ -18,40 +21,30 @@ export default class ErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          height: '100vh',
-          backgroundColor: '#0f172a',
-          color: '#e2e8f0',
-          padding: '24px',
-          textAlign: 'center',
-          fontFamily: 'system-ui, sans-serif'
-        }}>
-          <AlertTriangle size={64} color="#f59e0b" style={{ marginBottom: '24px' }} />
-          <h1 style={{ fontSize: '2rem', fontWeight: 700, margin: '0 0 12px 0' }}>Something went wrong.</h1>
-          <p style={{ color: '#94a3b8', maxWidth: '500px', margin: '0 0 24px 0' }}>
-            An unexpected error occurred in the application. Please try reloading the page.
-          </p>
-          <button
-            onClick={() => window.location.reload()}
-            style={{
-              padding: '10px 20px',
-              backgroundColor: '#3b82f6',
-              color: '#ffffff',
-              border: 'none',
-              borderRadius: '8px',
-              fontWeight: 600,
-              cursor: 'pointer',
-              transition: 'background-color 0.2s'
-            }}
-            onMouseOver={(e) => e.target.style.backgroundColor = '#2563eb'}
-            onMouseOut={(e) => e.target.style.backgroundColor = '#3b82f6'}
-          >
-            Reload Application
-          </button>
+        <div role="alert" className="flex min-h-screen items-center justify-center bg-background p-6 text-foreground">
+          <div className="w-full max-w-lg border border-foreground bg-card shadow-label">
+            <div className="border-b border-foreground px-6 py-4">
+              <p className="eyebrow !text-coral-600 dark:!text-coral-400">Error</p>
+              <h1 className="mt-1 font-sign text-5xl font-black uppercase leading-[0.9]">Something went wrong</h1>
+            </div>
+            <div className="px-6 py-5">
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                The page hit an unexpected error. Nothing was applied or recorded by this error. Reload to try again.
+              </p>
+              {this.state.error?.message && (
+                <p className="mt-4 border-l-2 border-coral-500 pl-3 font-mono text-[11px] text-muted-foreground">{String(this.state.error.message)}</p>
+              )}
+            </div>
+            <div className="flex justify-end border-t border-dashed border-foreground/40 px-6 py-4">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="inline-flex h-10 items-center border border-foreground bg-foreground px-4 text-[13px] font-semibold text-background shadow-label-sm transition-all duration-150 hover:-translate-x-px hover:-translate-y-px hover:shadow-label"
+              >
+                Reload Darkstori
+              </button>
+            </div>
+          </div>
         </div>
       );
     }

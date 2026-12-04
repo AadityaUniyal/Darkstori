@@ -22,6 +22,14 @@ logger = logging.getLogger(__name__)
 MUTATION_METHODS = {"POST", "PUT", "DELETE", "PATCH"}
 DEFAULT_IDEMPOTENCY_TTL = 3600  # 1 hour in seconds
 
+# Routes that keep their own durable receipts in the database (keyed, with a
+# payload hash, never expiring). The cache here would answer their retries
+# first, without checking that the payload matches, so they skip it.
+SELF_IDEMPOTENT_PATHS = frozenset({
+    "/api/v1/ingestion/inventory/batches",
+    "/api/v1/ingestion/inventory/batches/bulk",
+})
+
 
 def scoped_key_hash(request: Request, key: str) -> str:
     """Hash an Idempotency-Key together with the caller's tenant and route.
@@ -43,7 +51,7 @@ class IdempotencyMiddleware(BaseHTTPMiddleware):
     """
     async def dispatch(self, request: Request, call_next) -> Response:
         # 1. Skip non-mutation HTTP methods (GET, HEAD, OPTIONS)
-        if request.method not in MUTATION_METHODS:
+        if request.method not in MUTATION_METHODS or request.url.path.rstrip("/") in SELF_IDEMPOTENT_PATHS:
             return await call_next(request)
 
         # 2. Extract Idempotency-Key header (case-insensitive check)

@@ -1,27 +1,7 @@
-# ML & Analytics Dependencies
+# Evaluation dependencies (backend/ml/forecast_eval.py on FreshRetailNet-50K)
 -r base.txt
 
 numpy==1.26.4
 pandas==2.2.0
-scikit-learn==1.8.0
-xgboost==2.0.3
-joblib==1.5.3
-scipy==1.17.1
-
-# MLflow & Experiment Tracking
-mlflow==2.10.2
-protobuf==4.25.2
-
-# Model Explainability
-shap==0.45.1
-
-# Visualization
-matplotlib==3.10.9
-seaborn==0.13.2
-
-# Feature Augmentation (Section 6 datasets)
-holidays>=0.56         # India public holiday calendar (Dataset #10)
-openmeteo-requests>=1.2 # Open-Meteo weather API (Dataset #11)
-requests-cache>=1.2    # Cache weather API responses locally
-lightgbm==4.6.0         # forecast evaluation (backend/ml/forecast_eval.py)
+lightgbm==4.6.0
 pyarrow>=15.0           # reads the FreshRetailNet-50K parquet files

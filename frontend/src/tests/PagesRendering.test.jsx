@@ -14,7 +14,7 @@ describe('Page Rendering Tests', () => {
 
     const heading404 = screen.getByRole('heading', { level: 1, name: '404' });
     expect(heading404).toBeInTheDocument();
-    expect(screen.getByText('Page Not Found')).toBeInTheDocument();
-    expect(screen.getByText('Return to Dashboard')).toBeInTheDocument();
+    const back = screen.getByRole('link', { name: /back to the markdown queue/i });
+    expect(back).toHaveAttribute('href', '/decisions');
   });
 });

@@ -103,20 +103,32 @@ async def seed(seed_value: int = 7) -> dict:
                 await _reset_store(db, store)
             store.markdown_policy = policy
             for product, category, price, quantity, hours, freshness, rate in items:
-                db.add(ProductBatch(
+                # Sales history: SOLD movements every 6 hours. Those before this
+                # batch arrived belong to earlier batches of the product
+                # (batch_id NULL); those after it come out of this batch, so its
+                # ledger is RECEIVED (on hand + sold since arrival) minus sales.
+                arrived = now_utc - timedelta(hours=24)
+                history = _depletion_history(rng, rate, now_utc) if rate is not None else []
+                sold_since = -sum(units for when, units in history if when >= arrived)
+                batch = ProductBatch(
                     store_id=store.id, organization_id=None, product_name=product, category=category,
                     quantity=quantity, base_price=price, current_price=price, discount_rate=0.0,
                     freshness_score=freshness, arrival_time=now_local - timedelta(hours=24),
-                    expiry_time=now_local + timedelta(hours=hours),
-                ))
-                db.add(StockLedger(store_id=store.id, organization_id=None, sku_name=product,
-                                   quantity_changed=quantity, reason="WMS_INITIAL_RESTOCK",
-                                   created_at=now_utc - timedelta(days=HISTORY_DAYS)))
-                if rate is not None:
-                    for created_at, units in _depletion_history(rng, rate, now_utc):
-                        db.add(StockLedger(store_id=store.id, organization_id=None, sku_name=product,
-                                           quantity_changed=units, reason="WMS_SYNC_ADJUSTMENT",
-                                           created_at=created_at))
+                    expiry_time=now_local + timedelta(hours=hours), qr_code_hash=f"{code}-{product}"[:100],
+                    source_updated_at=now_utc,
+                )
+                db.add(batch)
+                await db.flush()
+                db.add(StockLedger(store_id=store.id, organization_id=None, batch_id=batch.id, sku_name=product,
+                                   quantity_changed=quantity + sold_since, reason="WMS_INITIAL_RESTOCK",
+                                   event_type="RECEIVED", unit_price=price, source="sandbox",
+                                   occurred_at=arrived, created_at=arrived))
+                for created_at, units in history:
+                    db.add(StockLedger(store_id=store.id, organization_id=None,
+                                       batch_id=batch.id if created_at >= arrived else None, sku_name=product,
+                                       quantity_changed=units, reason="WMS_SYNC_ADJUSTMENT", event_type="SOLD",
+                                       unit_price=price, source="sandbox", occurred_at=created_at,
+                                       created_at=created_at))
             summary[code] = {"store_id": store.id, "policy": policy, "batches": len(items)}
         await db.commit()
     return summary

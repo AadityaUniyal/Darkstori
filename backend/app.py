@@ -1,34 +1,7 @@
 """DarkStori API application entry point."""
 
 import os
-from backend.api.routes import (
-    auth,
-    seed_data,
-    stores,
-    resilience,
-    predictions,
-    neighborhoods,
-    simulator,
-    placement,
-    recommendations,
-    analytics_advanced,
-    sla,
-    cohorts,
-    economics,
-    analytics_heatmap,
-    ml_models,
-    events,
-    playbooks,
-    cannibalization,
-    mood_score,
-    expansion,
-    geo,
-    autonomous_grid,
-    decision_loop,
-    ingestion,
-    vision_pack,
-    benchmarks,
-)
+from backend.api.routes import auth, decision_loop, evidence, ingestion, stock, stores
 import asyncio
 import socketio
 from contextlib import asynccontextmanager
@@ -46,15 +19,6 @@ from backend.core.metrics import get_metrics, MetricsMiddleware  # noqa: E402
 from backend.core.cache import cache as redis_cache  # noqa: E402
 from backend.core.rate_limiter import rate_limit_dependency  # noqa: E402
 
-try:
-    from backend.ml.mlflow_config import mlflow_config  # noqa: E402
-    from backend.ml.mlflow_server import get_server_manager  # noqa: E402
-    MLFLOW_AVAILABLE = True
-except Exception:
-    MLFLOW_AVAILABLE = False
-    mlflow_config = type("MLflowConfig", (), {"enable_tracking": False})()
-    get_server_manager = None
-
 from backend.database.connection import close_db, init_db  # noqa: E402
 
 
@@ -63,8 +27,7 @@ from backend.database.connection import close_db, init_db  # noqa: E402
 async def lifespan(app: FastAPI):
     """Handle startup and shutdown events."""
     # Startup
-    logger.info("Starting DarkStori — Autonomous Quick-Commerce Operating System API...")
-    scheduler_task = None
+    logger.info("Starting DarkStori markdown decision API...")
     heartbeat_task = None
     listener_task = None
     outbox_task = None
@@ -81,45 +44,35 @@ async def lifespan(app: FastAPI):
     await init_db()
     logger.info("[OK] Database connected")
 
-    # Auto-seed baseline data if empty (e.g., fresh SQLite development environment)
+    # Fresh development database: load the decision-loop sandbox (two clearly
+    # labelled "Sandbox" stores with near-expiry batches and stock history).
     if settings.ENVIRONMENT == "development" and settings.SEED_DEMO_DATA:
         try:
             from backend.database.connection import AsyncSessionLocal
             from backend.database.models.models import DarkStore
-            from sqlalchemy import select
             async with AsyncSessionLocal() as init_session:
-                res = await init_session.execute(select(DarkStore).limit(1))
-                if not res.scalars().first():
-                    logger.info("Fresh database detected; executing automatic baseline seed...")
-                    from backend.api.routes.seed_data import run_seed_database
-                    await run_seed_database(init_session)
-                    logger.info("[OK] Baseline demo data seeded")
+                has_stores = (await init_session.execute(select(DarkStore.id).limit(1))).first()
+            if not has_stores:
+                from backend.pipelines.seed_decision_sandbox import seed as seed_sandbox
+                logger.info("Fresh database detected; seeding the decision-loop sandbox")
+                logger.info("[OK] Sandbox seeded: %s", await seed_sandbox())
         except Exception as seed_err:
-            logger.warning(f"Auto-seed notification: {seed_err}")
+            logger.warning(f"Sandbox seed skipped: {seed_err}")
 
     is_serverless = bool(os.environ.get("VERCEL") or os.environ.get("AWS_LAMBDA_FUNCTION_NAME"))
 
     if not is_serverless:
-        # Start Real-time database listener if PostgreSQL
+        # Forward PostgreSQL change notifications (batches, stock, stores) to
+        # tenant rooms. SQLite has no NOTIFY, so development runs without it.
         from backend.database.connection import engine
-        listener_task = None
         if engine.dialect.name == "postgresql":
             from backend.database.realtime_listener import start_realtime_listener
             listener_task = asyncio.create_task(start_realtime_listener(sio))
             logger.info("[OK] Database listener background task spawned")
-        else:
-            from backend.database.realtime_listener import start_sqlite_polling_listener
-            listener_task = asyncio.create_task(start_sqlite_polling_listener(sio))
-            logger.info("[OK] SQLite polling listener background task spawned")
 
         # Initialize cache layer
         await redis_cache.init()
         logger.info("[OK] Cache layer ready")
-
-        # Start Background Scheduler
-        from backend.utils.scheduler import global_scheduler
-        scheduler_task = asyncio.create_task(global_scheduler.run())
-        logger.info("[OK] Background scheduler task spawned")
 
         # Start WebSocket heartbeat
         async def websocket_heartbeat():
@@ -150,47 +103,12 @@ async def lifespan(app: FastAPI):
     else:
         logger.info("[OK] Serverless environment detected: skipping persistent background loops")
 
-    # Start MLflow server if enabled
-    if mlflow_config.enable_tracking and get_server_manager is not None:
-        if settings.MLFLOW_START_SERVER_SUBPROCESS:
-            try:
-                mlflow_manager = get_server_manager()
-                mlflow_manager.start_server()
-                logger.info("[OK] MLflow server started as subprocess")
-            except Exception as e:
-                logger.error(f"Failed to start MLflow server: {e}")
-                logger.warning("Continuing without MLflow tracking")
-        else:
-            logger.info("Decoupled MLflow mode: Skipping server subprocess startup")
-            # Verify connectivity to decoupled MLflow tracking server
-            try:
-                import httpx
-                with httpx.Client(timeout=2.0) as client:
-                    # Simple GET request to verify server is reachable
-                    response = client.get(f"{settings.MLFLOW_TRACKING_URI}/health")
-                    if response.status_code == 200:
-                        logger.info(f"[OK] Successfully verified connection to decoupled MLflow server at {settings.MLFLOW_TRACKING_URI}")
-                    else:
-                        logger.warning(f"Decoupled MLflow server at {settings.MLFLOW_TRACKING_URI} returned status {response.status_code}")
-            except Exception as conn_err:
-                logger.warning(f"Could not connect to decoupled MLflow server at {settings.MLFLOW_TRACKING_URI}: {conn_err}. Fallbacks will be used.")
-    else:
-        logger.info("MLflow tracking disabled")
-
     logger.info("[OK] DarkStori API ready — configured markets: %s", len(settings.FOCUS_CITIES))
 
     yield
 
     # Shutdown
     logger.info("Shutting down DarkStori API...")
-
-    if scheduler_task:
-        logger.info("Cancelling scheduler task...")
-        scheduler_task.cancel()
-        try:
-            await scheduler_task
-        except asyncio.CancelledError:
-            logger.info("Scheduler task cancelled cleanly")
 
     if heartbeat_task:
         logger.info("Cancelling WebSocket heartbeat task...")
@@ -215,15 +133,6 @@ async def lifespan(app: FastAPI):
         except asyncio.CancelledError:
             logger.info("Database listener task cancelled cleanly")
 
-    # Stop MLflow server if started as subprocess
-    if mlflow_config.enable_tracking and settings.MLFLOW_START_SERVER_SUBPROCESS and get_server_manager is not None:
-        try:
-            mlflow_manager = get_server_manager()
-            mlflow_manager.stop_server()
-            logger.info("[OK] MLflow server stopped")
-        except Exception as e:
-            logger.error(f"Error stopping MLflow server: {e}")
-
     await redis_cache.close()
     logger.info("[OK] Cache layer closed")
 
@@ -233,10 +142,11 @@ async def lifespan(app: FastAPI):
 
 # Initialize FastAPI app
 app = FastAPI(
-    title="Darkstor — Hyperlocal Delivery Intelligence",
+    title="DarkStori — Expiry Markdown Decisions",
     description=(
-        "Decision support for dark-store operators. Market coverage depends on "
-        "configured operating data and geospatial providers."
+        "Nightly expiry-markdown loop for dark-store managers: near-expiry batches, "
+        "a suggested price per store policy, apply/dismiss with an outbox to the "
+        "storefront, recorded outcomes and measured impact."
     ),
     version="3.0.0",
     docs_url="/api/docs",
@@ -367,7 +277,7 @@ async def readiness_check():
     health_status = {
         "status": "ready",
         "version": "3.0.0",
-        "platform": "DarkStori — Autonomous Quick-Commerce Operating System",
+        "platform": "DarkStori — expiry markdown decisions",
         "focus_cities": settings.FOCUS_CITIES,
         "components": {},
     }
@@ -382,41 +292,6 @@ async def readiness_check():
         logger.error("Database health check failed", exc_info=True)
         health_status["components"]["database"] = "unhealthy"
         health_status["status"] = "degraded"
-
-    # Check MLflow
-    mlflow_healthy = False
-    if MLFLOW_AVAILABLE and mlflow_config.enable_tracking:
-        try:
-            import httpx
-            async with httpx.AsyncClient(timeout=2) as hc:
-                resp = await hc.get(f"{mlflow_config.tracking_uri}/health")
-            mlflow_healthy = resp.status_code == 200
-            health_status["components"]["mlflow"] = "healthy" if mlflow_healthy else "unhealthy"
-        except Exception:
-            logger.error("MLflow health check failed", exc_info=True)
-            health_status["components"]["mlflow"] = "unhealthy"
-    else:
-        health_status["components"]["mlflow"] = "disabled"
-        mlflow_healthy = True # Assume healthy if disabled
-
-    # Check model availability (only if MLflow is reachable and enabled)
-    if mlflow_healthy and MLFLOW_AVAILABLE and mlflow_config.enable_tracking:
-        try:
-            from backend.ml.model_registry import ModelRegistry
-            registry = ModelRegistry()
-            model_version = await asyncio.wait_for(
-                asyncio.to_thread(registry.get_latest_model, "demand_forecasting_model", stage="Production"),
-                timeout=3
-            )
-            health_status["components"]["model"] = "healthy" if model_version else "no production model"
-        except asyncio.TimeoutError:
-            logger.warning("MLflow model registry timeout")
-            health_status["components"]["model"] = "unavailable"
-        except Exception:
-            logger.error("Model registry check failed", exc_info=True)
-            health_status["components"]["model"] = "unavailable"
-    else:
-        health_status["components"]["model"] = "skipped"
 
     # Check Redis Cache
     try:
@@ -445,7 +320,7 @@ async def metrics():
 async def root():
     """Root endpoint with API information."""
     return {
-        "message": "Darkstor — Autonomous Quick-Commerce Operating System API",
+        "message": "Darkstor — expiry markdown decision API",
         "version": "3.0.0",
         "focus_cities": settings.FOCUS_CITIES,
         "docs": "/api/docs",
@@ -460,42 +335,13 @@ async def openapi_json():
     return app.openapi()
 
 
-# ── Core Routes ────────────────────────────────────────────────────────────────────
+# ── Routes ─────────────────────────────────────────────────────────────────────
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["Authentication"])
 app.include_router(stores.router, prefix="/api/v1/stores", tags=["Stores"])
-app.include_router(resilience.router, prefix="/api/v1/resilience", tags=["Zero-Waste Perishables"])
-app.include_router(predictions.router, prefix="/api/v1/predictions", tags=["AI Demand Forecasting"])
-app.include_router(ml_models.router, prefix="/api/v1/ml", tags=["Machine Learning"])
-
-# ── Neighborhood Intelligence ──────────────────────────────────────────────────────
-app.include_router(neighborhoods.router, prefix="/api/v1/neighborhoods", tags=["Neighborhoods"])
-app.include_router(simulator.router, prefix="/api/v1/simulator", tags=["Store Simulator"])
-app.include_router(placement.router, prefix="/api/v1/placement", tags=["Placement Scoring"])
-app.include_router(recommendations.router, prefix="/api/v1/recommendations", tags=["Recommendations"])
-
-# ── Analytics & Intelligence ───────────────────────────────────────────────────────
-app.include_router(analytics_advanced.router, prefix="/api/v1/analytics/advanced", tags=["Advanced Analytics"])
-app.include_router(analytics_advanced.router, prefix="/api/v1/dashboard", tags=["Dashboard Metrics Alias"])
-app.include_router(analytics_heatmap.router, prefix="/api/v1/analytics", tags=["Heatmap Analytics"])
-app.include_router(sla.router, prefix="/api/v1/sla", tags=["Delivery SLA"])
-app.include_router(autonomous_grid.router, prefix="/api/v1/autonomous-grid", tags=["Autonomous Grid and War Room"])
-app.include_router(ingestion.router, prefix='/api/v1/ingestion', tags=['Operational Ingestion'])
-app.include_router(vision_pack.router, prefix="/api/v1/vision-pack", tags=["VisionPack AI Dispatch Gatekeeper"])
-app.include_router(decision_loop.router, prefix="/api/v1/decision-loop", tags=["Operator Decision Loop"])
-app.include_router(cohorts.router, prefix="/api/v1/cohorts", tags=["Customer Cohorts"])
-app.include_router(economics.router, prefix="/api/v1/economics", tags=["Unit Economics"])
-app.include_router(events.router, prefix="/api/v1/events", tags=["Local Events"])
-
-# ── Competitive Moat Features ──────────────────────────────────────────────────────
-app.include_router(playbooks.router, prefix="/api/v1/playbooks", tags=["Automation Playbooks"])
-app.include_router(cannibalization.router, prefix="/api/v1/cannibalization", tags=["Cannibalization Simulator"])
-app.include_router(mood_score.router, prefix="/api/v1/mood", tags=["Neighborhood Mood Score"])
-app.include_router(expansion.router, prefix="/api/v1/expansion", tags=["Expansion Intelligence"])
-app.include_router(geo.router, prefix="/api/v1/geo", tags=["Geo Intelligence"])
-
-# ── Seed Data ────────────────────────────────────────────────────────────────────
-app.include_router(seed_data.router, prefix="/api/v1", tags=["Seed Data"])
-app.include_router(benchmarks.router, prefix="/api/v1/benchmarks", tags=["Live Algorithmic Benchmarks"])
+app.include_router(ingestion.router, prefix="/api/v1/ingestion", tags=["Operational Ingestion"])
+app.include_router(decision_loop.router, prefix="/api/v1/decision-loop", tags=["Markdown Decision Loop"])
+app.include_router(evidence.router, prefix="/api/v1/evidence", tags=["Evaluation Evidence"])
+app.include_router(stock.router, prefix="/api/v1/stock", tags=["Stock Ledger"])
 
 
 # Rate limiting middleware — applies to all /api routes

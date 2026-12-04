@@ -3,22 +3,14 @@ Empirical Stress Test Suite for Milestone M2 Iteration 2 (Backend R1 & R2).
 Written by Challenger 2 (challenger_m2_r2_2).
 
 Validates:
-1. CircuitBreaker.call() sync/async execution, awaitables, thread safety, and full state transitions.
-2. IdempotencyMiddleware concurrency locking, SHA-256 hashing, header injection, GET passthrough, non-2xx bypass, and Redis error degradation.
+1. IdempotencyMiddleware concurrency locking, SHA-256 hashing, header injection, GET passthrough, non-2xx bypass, and Redis error degradation.
 """
 import asyncio
-import time
 import pytest
 import httpx
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
-from fastapi import FastAPI, Response, Header
-from backend.core.circuit_breaker import (
-    CircuitBreaker,
-    CircuitState,
-    CircuitBreakerOpenException,
-    circuit_breaker
-)
+from fastapi import FastAPI, Response
 from backend.core.cache import cache
 from backend.core.idempotency import IdempotencyMiddleware
 
@@ -73,154 +65,7 @@ async def stress_head_endpoint(response: Response):
 
 
 # ===========================================================================
-# 1. CircuitBreaker Verification & Stress Tests
-# ===========================================================================
-
-@pytest.mark.asyncio
-async def test_cb_sync_and_async_functions_execution():
-    """Verify CircuitBreaker.call() executes sync functions, async coroutines, and sync functions returning awaitables."""
-    cb = CircuitBreaker(failure_threshold=3, recovery_timeout=10.0)
-
-    # Sync function
-    def sync_calc(a, b):
-        return a * b + 10
-
-    # Async function
-    async def async_calc(a, b):
-        await asyncio.sleep(0.01)
-        return a + b + 20
-
-    # Sync function returning coroutine object
-    def sync_returning_async(a, b):
-        async def inner():
-            await asyncio.sleep(0.01)
-            return a + b + 30
-        return inner()
-
-    res_sync = cb.call(sync_calc, 5, 4)
-    assert res_sync == 30
-    assert cb.state == CircuitState.CLOSED
-
-    res_async = cb.call(async_calc, 5, 4)
-    assert res_async == 29
-    assert cb.state == CircuitState.CLOSED
-
-    res_awaitable = cb.call(sync_returning_async, 5, 4)
-    assert res_awaitable == 39
-    assert cb.state == CircuitState.CLOSED
-    assert cb.failure_count == 0
-
-
-@pytest.mark.asyncio
-async def test_cb_state_transitions_full_cycle():
-    """Verify CLOSED -> OPEN (on threshold) -> HALF_OPEN (after timeout) -> CLOSED (on success)."""
-    cb = CircuitBreaker(failure_threshold=2, recovery_timeout=0.15)
-
-    def failing_fn():
-        raise RuntimeError("External service failed")
-
-    def succeeding_fn():
-        return "Service restored"
-
-    # Initial state: CLOSED
-    assert cb.state == CircuitState.CLOSED
-    assert cb.failure_count == 0
-
-    # 1st Failure
-    with pytest.raises(RuntimeError):
-        cb.call(failing_fn)
-    assert cb.failure_count == 1
-    assert cb.state == CircuitState.CLOSED
-
-    # 2nd Failure -> Tripped to OPEN
-    with pytest.raises(RuntimeError):
-        cb.call(failing_fn)
-    assert cb.failure_count == 2
-    assert cb.state == CircuitState.OPEN
-
-    # Call while OPEN (before recovery timeout) -> Immediately blocked by CircuitBreakerOpenException
-    with pytest.raises(CircuitBreakerOpenException) as exc_info:
-        cb.call(succeeding_fn)
-    assert "CircuitBreaker is OPEN" in str(exc_info.value)
-
-    # Wait for recovery timeout
-    await asyncio.sleep(0.2)
-
-    # Call while recovery timeout expired -> Transitions to HALF_OPEN and succeeds -> CLOSED
-    res = cb.call(succeeding_fn)
-    assert res == "Service restored"
-    assert cb.state == CircuitState.CLOSED
-    assert cb.failure_count == 0
-
-
-@pytest.mark.asyncio
-async def test_cb_half_open_failure_reopens_immediately():
-    """Verify failed attempt in HALF_OPEN state immediately re-trips breaker to OPEN."""
-    cb = CircuitBreaker(failure_threshold=2, recovery_timeout=0.1)
-
-    def failing_fn():
-        raise ValueError("Failure in half-open")
-
-    # Trip breaker
-    for _ in range(2):
-        with pytest.raises(ValueError):
-            cb.call(failing_fn)
-    assert cb.state == CircuitState.OPEN
-
-    # Wait for recovery timeout
-    await asyncio.sleep(0.15)
-
-    # Failing call in HALF_OPEN -> Re-trips to OPEN immediately
-    with pytest.raises(ValueError):
-        cb.call(failing_fn)
-    assert cb.state == CircuitState.OPEN
-
-    # Next call blocked without calling fn
-    with pytest.raises(CircuitBreakerOpenException):
-        cb.call(failing_fn)
-
-
-@pytest.mark.asyncio
-async def test_cb_high_concurrency_execution():
-    """Stress test CircuitBreaker with 50 concurrent async calls."""
-    cb = CircuitBreaker(failure_threshold=100, recovery_timeout=10.0)
-
-    async def concurrent_task(task_id: int):
-        await asyncio.sleep(0.01)
-        return task_id * 2
-
-    tasks = [asyncio.create_task(asyncio.to_thread(cb.call, concurrent_task, i)) for i in range(50)]
-    results = await asyncio.gather(*tasks)
-    
-    assert len(results) == 50
-    assert results == [i * 2 for i in range(50)]
-    assert cb.state == CircuitState.CLOSED
-    assert cb.failure_count == 0
-
-
-@pytest.mark.asyncio
-async def test_cb_decorator_and_call_parity():
-    """Verify @circuit_breaker decorator and CircuitBreaker.call() produce identical state transitions."""
-    cb_dec = CircuitBreaker(failure_threshold=2, recovery_timeout=0.1)
-
-    @cb_dec
-    async def dec_failing():
-        raise KeyError("Decorator failure")
-
-    # 1st & 2nd Failure via decorator
-    with pytest.raises(KeyError):
-        await dec_failing()
-    with pytest.raises(KeyError):
-        await dec_failing()
-    assert cb_dec.state == CircuitState.OPEN
-
-    # 3rd Call via decorator blocked
-    with pytest.raises(CircuitBreakerOpenException):
-        await dec_failing()
-
-
-# ===========================================================================
-# 2. IdempotencyMiddleware Verification & Stress Tests
+# IdempotencyMiddleware Verification & Stress Tests
 # ===========================================================================
 
 @pytest.mark.asyncio

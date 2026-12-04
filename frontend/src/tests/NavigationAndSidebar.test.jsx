@@ -1,45 +1,56 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Sidebar from '../components/Sidebar';
 import Navbar from '../components/Navbar';
+import { NAV_ITEMS } from '../components/navigation';
 import { CityProvider } from '../context/CityContext';
 import { AuthProvider } from '../context/AuthContext';
 
-describe('Navigation and Sidebar Component Tests', () => {
-  it('renders all key navigation links in Sidebar', () => {
-    render(
+function renderWithProviders(ui) {
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
-        <Sidebar />
+        <AuthProvider>
+          <CityProvider>{ui}</CityProvider>
+        </AuthProvider>
       </MemoryRouter>
-    );
+    </QueryClientProvider>,
+  );
+}
 
+describe('Navigation and Sidebar', () => {
+  it('links every page in workflow order, starting with the markdown queue', () => {
+    renderWithProviders(<Sidebar />);
+
+    expect(NAV_ITEMS[0].path).toBe('/decisions');
+    for (const item of NAV_ITEMS) {
+      expect(screen.getAllByText(item.label).length).toBeGreaterThan(0);
+    }
     // Mock-only pages (directory, NOC, holodeck) were removed; their links must not return.
     expect(screen.queryByText('Pan-India Geo-Directory')).not.toBeInTheDocument();
     expect(screen.queryByText('Metro NOC & Pod Mesh')).not.toBeInTheDocument();
-    expect(screen.getByText('Catchment & Expansion')).toBeInTheDocument();
-    expect(screen.getByText(/Demand & (Inbound Dock|Replenishment)/i)).toBeInTheDocument();
-    expect(screen.getByText('Floor Twin & Heatmap')).toBeInTheDocument();
-    expect(screen.getByText(/Dispatch & (COD Vault|Rider Swarm)/i)).toBeInTheDocument();
-    expect(screen.getByText('Handheld Picker PWA')).toBeInTheDocument();
-    expect(screen.getByText('Competitor Radar & Intel')).toBeInTheDocument();
-    expect(screen.getByText('Disruption Playbooks')).toBeInTheDocument();
-    expect(screen.getByText(/(EBITDA & Board Dossier|Unit Economics & EBITDA)/i)).toBeInTheDocument();
-    expect(screen.getByText(/Vision (QA & Scale|Packing & QA)/i)).toBeInTheDocument();
   });
 
-  it('renders Navbar brand and operational controls', () => {
-    render(
-      <MemoryRouter>
-        <AuthProvider>
-          <CityProvider>
-            <Navbar />
-          </CityProvider>
-        </AuthProvider>
-      </MemoryRouter>
-    );
+  it('orders the evening: tonight’s queue, then stock, then evidence', () => {
+    expect(NAV_ITEMS.map((item) => item.path)).toEqual(['/decisions', '/stock', '/benchmarks']);
+    expect(NAV_ITEMS.map((item) => item.label)).toEqual(['Markdown queue', 'Stock', 'Evidence']);
+  });
 
-    expect(screen.getByText(/DarkStori/i)).toBeInTheDocument();
+  it('marks no page as sample data: every remaining page reads recorded data', () => {
+    renderWithProviders(<Sidebar />);
+
+    expect(NAV_ITEMS.length).toBeGreaterThan(0);
+    for (const item of NAV_ITEMS) {
+      expect(item.data).not.toBe('sample');
+    }
+    expect(screen.queryByText('Sample')).not.toBeInTheDocument();
+  });
+
+  it('renders the Navbar brand', () => {
+    renderWithProviders(<Navbar />);
+
+    expect(screen.getAllByLabelText('Darkstori').length).toBeGreaterThan(0);
   });
 });

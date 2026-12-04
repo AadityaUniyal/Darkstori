@@ -22,20 +22,18 @@ bcrypt==4.1.2
 
 # HTTP & Data Fetching
 python-dotenv==1.2.2
-aiofiles==23.2.1
 httpx==0.28.1
-aiohttp==3.13.5
-beautifulsoup4==4.14.3
 
 # Monitoring
 prometheus-client==0.25.0
 
-# Email Validation
-aiosmtplib==3.0.1
+# Email validation (pydantic EmailStr)
 email-validator==2.3.0
+
+# Markdown policy (backend/services/markdown_dp.py)
 numpy>=1.26.0
+scipy==1.17.1
 
 # NOTE: Removed dead dependencies:
-#   redis==5.0.1       — Redis not used in new architecture
 #   celery==5.6.3      — Celery job queue removed
 #   tweepy==4.16.0     — Twitter integration removed

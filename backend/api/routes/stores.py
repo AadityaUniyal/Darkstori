@@ -11,7 +11,10 @@ from backend.core.logger import logger
 from backend.core.security import require_roles, verify_token, verify_token_optional
 from backend.database.connection import get_db
 from backend.database.models.models import DarkStore
-from backend.ml.weather_service import fetch_weather_forecast
+
+# Who may add stores to an organization workspace (registration creates
+# "executive" or "store-gm" accounts).
+STORE_ADMIN_ROLES = ("admin", "director", "executive", "regional_head", "store-gm", "store_gm", "gm")
 
 router = APIRouter()
 
@@ -64,13 +67,10 @@ async def get_stores(
     platform: Optional[str] = None,
     city: Optional[str] = None,
     city_tier: Optional[str] = None,
-    include_competitors: bool = Query(True),
     db: AsyncSession = Depends(get_db),
     payload: Optional[dict] = Depends(verify_token_optional),
 ):
-    """Get all active dark stores, optionally filtered."""
-    from backend.database.models.models import CompetitorStore
-
+    """Active dark stores in the caller's workspace, optionally filtered."""
     query = _scope_store_query(select(DarkStore), payload).where(DarkStore.is_active.is_(True))
 
     if platform:
@@ -83,20 +83,7 @@ async def get_stores(
     query = query.offset(skip).limit(limit)
 
     result = await db.execute(query)
-    stores = list(result.scalars().all())
-
-    if include_competitors:
-        comp_query = select(CompetitorStore).where(CompetitorStore.is_active.is_(True))
-        if platform:
-            comp_query = comp_query.where(func.lower(CompetitorStore.platform) == func.lower(platform))
-        if city:
-            comp_query = comp_query.where(func.lower(CompetitorStore.city) == func.lower(city))
-        comp_query = comp_query.limit(limit)
-        comp_result = await db.execute(comp_query)
-        competitors = comp_result.scalars().all()
-        stores.extend(competitors)
-
-    return stores
+    return list(result.scalars().all())
 
 
 @router.get("/stats")
@@ -154,15 +141,18 @@ async def get_store(
 @router.post("/", response_model=StoreResponse, include_in_schema=False)
 async def create_store(
     store: StoreCreate,
-    payload: dict = Depends(verify_token),
+    payload: dict = Depends(require_roles(*STORE_ADMIN_ROLES)),
     db: AsyncSession = Depends(get_db),
 ):
-    """Create a new store (authenticated or demo operator)."""
+    """Add a store to the caller's workspace.
+
+    Only organization-scoped managers can; the shared sandbox (no organization)
+    is read-mostly so one visitor cannot change what the next one sees.
+    """
     organization_id = (payload or {}).get("org_id") or (payload or {}).get("organization_id")
-    db_store = DarkStore(
-        **store.model_dump(),
-        organization_id=int(organization_id) if str(organization_id or "").isdigit() and int(organization_id) > 0 else None,
-    )
+    if not str(organization_id or "").isdigit() or int(organization_id) <= 0:
+        raise HTTPException(status_code=403, detail="Create a workspace to add your own stores")
+    db_store = DarkStore(**store.model_dump(), organization_id=int(organization_id))
     db.add(db_store)
     await db.commit()
     await db.refresh(db_store)
@@ -170,21 +160,3 @@ async def create_store(
     logger.info(f"New store created: {store.store_name}")
 
     return db_store
-
-
-@router.get("/{store_id}/weather-alert")
-async def get_store_weather_alert(
-    store_id: int,
-    db: AsyncSession = Depends(get_db),
-    payload: dict = Depends(verify_token),
-):
-    """Fetch live weather forecasts and return alert if rain expected."""
-    result = await db.execute(_scope_store_query(select(DarkStore), payload).where(DarkStore.id == store_id))
-    store = result.scalar_one_or_none()
-    if not store:
-        raise HTTPException(status_code=404, detail="Store not found")
-
-    pincode = str(store.pincode) if store.pincode else "560034"
-    alert_info = await fetch_weather_forecast(pincode)
-    return alert_info or {"alert": None, "is_rainy": False, "city": store.city}
-

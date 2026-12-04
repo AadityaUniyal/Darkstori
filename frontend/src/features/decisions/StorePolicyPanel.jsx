@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Snowflake, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
+import { Panel, Pill } from '../../components/ui/page';
 
 const OPTIONS = [
-  { value: 'sigmoid', label: 'Freshness rule' },
-  { value: 'dp', label: 'Inventory-aware plan' },
+  { value: 'sigmoid', label: 'Freshness rule', icon: Snowflake },
+  { value: 'dp', label: 'Inventory-aware plan', icon: Sparkles },
 ];
 
 /**
@@ -33,36 +35,42 @@ export default function StorePolicyPanel({ city }) {
   });
 
   const stores = data?.stores || [];
-  if (isError || stores.length === 0) return null;
+  if (isError) {
+    return <Panel index="B" title="Markdown policy by store"><p className="text-xs text-coral-600 dark:text-coral-400">Could not load store policies.</p></Panel>;
+  }
+  if (stores.length === 0) return null;
 
   return (
-    <section className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4">
-      <h2 className="text-sm font-semibold text-white">Markdown policy by store</h2>
-      <p className="mt-1 max-w-3xl text-xs leading-relaxed text-white/50">
-        The freshness rule discounts by age alone. The inventory-aware plan also weighs units on hand and the product’s recent
-        sales at this store; in simulation it left far less value on the table (docs/evaluation/markdown_policy.md).
-        Each queue item shows what the other policy would suggest.
-      </p>
-      <ul className="mt-3 divide-y divide-white/[0.05]">
-        {stores.map((store) => (
-          <li key={store.store_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
-            <span className="text-white/75">{store.store_name}</span>
-            {isAdmin ? (
-              <select
-                aria-label={`Markdown policy for ${store.store_name}`}
-                value={store.markdown_policy}
-                disabled={mutation.isPending}
-                onChange={(event) => mutation.mutate({ storeId: store.store_id, policy: event.target.value })}
-                className="min-h-9 rounded-lg border border-white/10 bg-black/30 px-2 text-xs text-white outline-none focus:border-white/30"
-              >
-                {OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </select>
-            ) : (
-              <span className="text-white/55">{OPTIONS.find((o) => o.value === store.markdown_policy)?.label}</span>
-            )}
-          </li>
-        ))}
+    <Panel
+      index="B"
+      title="Markdown policy by store"
+      description={`The freshness rule discounts by age alone. The inventory-aware plan also weighs stock on hand and recent sales.${isAdmin ? '' : ' Admins can switch a store’s policy.'}`}
+    >
+      <ul className="-my-1 divide-y divide-foreground/15">
+        {stores.map((store) => {
+          const option = OPTIONS.find((o) => o.value === store.markdown_policy) || OPTIONS[0];
+          return (
+            <li key={store.store_id} className="flex items-center justify-between gap-3 py-2.5">
+              <span className="min-w-0 truncate text-[13px] text-foreground">{store.store_name}</span>
+              {isAdmin ? (
+                <select
+                  aria-label={`Markdown policy for ${store.store_name}`}
+                  value={store.markdown_policy}
+                  disabled={mutation.isPending}
+                  onChange={(event) => mutation.mutate({ storeId: store.store_id, policy: event.target.value })}
+                  className="h-8 border border-foreground/30 bg-background px-2 font-mono text-[11px] uppercase tracking-[0.06em] text-foreground outline-none focus:border-foreground disabled:opacity-50"
+                >
+                  {OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              ) : (
+                <Pill tone={option.value === 'dp' ? 'azure' : 'ink'} className="shrink-0">
+                  <option.icon size={11} /> {option.label}
+                </Pill>
+              )}
+            </li>
+          );
+        })}
       </ul>
-    </section>
+    </Panel>
   );
 }

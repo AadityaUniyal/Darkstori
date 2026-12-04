@@ -513,3 +513,13 @@ async def test_server_events_go_to_the_owning_tenant_room_only():
     await emit_to_tenant(fake, "db_event", {"x": 1}, 7)
     await emit_to_tenant(fake, "db_event", {"x": 1}, None)
     assert fake.emitted == [("db_event", "org:7"), ("db_event", "org:0")]
+
+
+def test_postgres_notifications_route_to_the_row_owner():
+    """The trigger nests the row under "data"; its owner, not the demo room, gets it."""
+    from backend.database.realtime_listener import notification_tenant
+
+    assert notification_tenant({"table": "product_batches", "data": {"organization_id": 7}}) == 7
+    assert notification_tenant({"table": "product_batches", "data": {"organization_id": None}}) is None
+    assert notification_tenant({"organization_id": 3}) == 3
+    assert notification_tenant("not a dict") is None

@@ -1,4 +1,4 @@
-name: DarkStori CI/CD Pipeline
+name: CI
 
 on:
   push:
@@ -13,7 +13,6 @@ jobs:
     env:
       ENVIRONMENT: testing
       DATABASE_URL: "sqlite+aiosqlite:///:memory:"
-      MLFLOW_ENABLE_TRACKING: "False"
       SEED_DEMO_DATA: "False"
 
     steps:
@@ -29,7 +28,6 @@ jobs:
       - name: Install Python Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r backend/requirements/base.txt
           pip install -r backend/requirements/ml.txt
           pip install "pytest>=8" "pytest-asyncio==0.26.0" httpx flake8
 
@@ -52,6 +50,47 @@ jobs:
 
       - name: Run the backend test suite
         run: python -m pytest backend/tests -q --tb=short
+
+  postgres-migrations:
+    name: Migrations on PostgreSQL 17
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: darkstori
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci -d darkstori"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      ENVIRONMENT: testing
+      ALEMBIC_DATABASE_URL: postgresql://ci:ci-only-password@localhost:5432/darkstori
+      DATABASE_URL: postgresql://ci:ci-only-password@localhost:5432/darkstori
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+      - run: pip install -r backend/requirements/base.txt
+      - name: Create ephemeral secret
+        run: echo "JWT_SECRET_KEY=$(python -c 'import secrets; print(secrets.token_urlsafe(48))')" >> "$GITHUB_ENV"
+      - name: Upgrade to head, roll back to 007, upgrade again
+        run: |
+          python -m alembic -c alembic.ini upgrade head
+          python -m alembic -c alembic.ini downgrade 007_product_batch_ownership
+          python -m alembic -c alembic.ini upgrade head
+          python -m alembic -c alembic.ini current
+
+  docker-image:
+    name: API Docker image builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f backend/Dockerfile -t darkstori-api:ci .
 
   frontend-build:
     name: Frontend Vitest & Vite Production Build

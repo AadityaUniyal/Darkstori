@@ -1,14 +1,16 @@
 /**
- * Darkstor API Service
- * Centralized API client for all backend communication.
+ * Darkstori API client.
+ *
+ * The backend exposes only what the markdown loop needs: auth, stores,
+ * ingestion, the decision loop, stock and evaluation evidence. Every wrapper
+ * here maps to one of those routes; there are no local fallbacks.
  */
 
 import axios from 'axios';
-
+import { useServerStatus } from '../stores/serverStatusStore';
 
 const BASE_URL = import.meta.env.VITE_API_URL || '';
 
-// Axios instance with auth interceptor
 const apiClient = axios.create({
   baseURL: BASE_URL,
   headers: { 'Content-Type': 'application/json' },
@@ -33,20 +35,72 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
-// Some feature pages still call the bare `axios` export with relative
-// `/api/...` URLs. Every backend write route now requires a bearer token, so
-// attach it here too — only for same-origin API paths, so the token is never
-// sent to a third-party host. Remove once those pages migrate to `apiClient`.
-export const attachTokenToSameOriginApi = (config) => {
-  const token = localStorage.getItem('auth_token');
-  const url = typeof config.url === 'string' ? config.url : '';
-  if (token && url.startsWith('/api/') && !config.headers?.Authorization) {
-    config.headers = config.headers || {};
-    config.headers.Authorization = `Bearer ${token}`;
+// ── Waking server ─────────────────────────────────────────────────────────────
+// The API is hosted on a plan that sleeps when idle; the first request after a
+// quiet spell can take up to a minute. A request pending longer than SLOW_MS,
+// or one that failed without reaching the app, raises the "waking up" notice.
+// Reads (and writes that provably never reached a server) are retried for up
+// to WAKE_WINDOW_MS. Any response from the app clears the notice.
+
+export const SLOW_MS = 4000;
+const WAKE_WINDOW_MS = 75000;
+const WAKE_STATUSES = new Set([502, 503, 504]);
+
+const wakeState = () => useServerStatus.getState();
+
+/** True when the error says the app itself was not reached (asleep, booting, or unreachable). */
+export function isWakeFailure(error) {
+  if (error?.code === 'ERR_CANCELED') return false;
+  if (!error?.response) return true;
+  return WAKE_STATUSES.has(error.response.status);
+}
+
+function retryable(config, error) {
+  const method = (config.method || 'get').toLowerCase();
+  if (method === 'get' || method === 'head') return true;
+  // A write is retried only if it never reached any server (connection refused, DNS, offline).
+  return !error.response && error.code === 'ERR_NETWORK';
+}
+
+const clearSlowTimer = (config) => {
+  if (config?._slowTimer) {
+    clearTimeout(config._slowTimer);
+    config._slowTimer = null;
   }
-  return config;
 };
-axios.interceptors.request.use(attachTokenToSameOriginApi);
+
+apiClient.interceptors.request.use((config) => {
+  config._wakeStart = config._wakeStart ?? Date.now();
+  clearSlowTimer(config);
+  config._slowTimer = setTimeout(() => wakeState().markWaking(false), SLOW_MS);
+  return config;
+});
+
+apiClient.interceptors.response.use(
+  (response) => {
+    clearSlowTimer(response.config);
+    if (wakeState().waking) wakeState().markAwake();
+    return response;
+  },
+  async (error) => {
+    const config = error.config;
+    clearSlowTimer(config);
+    if (!config || !isWakeFailure(error)) {
+      if (error.response && wakeState().waking) wakeState().markAwake();
+      return Promise.reject(error);
+    }
+    const elapsed = Date.now() - (config._wakeStart || Date.now());
+    if (!retryable(config, error) || elapsed > WAKE_WINDOW_MS) {
+      wakeState().markWaking(false);
+      return Promise.reject(error);
+    }
+    config._wakeAttempt = (config._wakeAttempt || 0) + 1;
+    wakeState().markWaking(true);
+    const delay = Math.min(2000 * config._wakeAttempt, 8000);
+    await new Promise((resolve) => { setTimeout(resolve, delay); });
+    return apiClient(config);
+  },
+);
 
 // Handle 401 globally with token refresh
 let isRefreshing = false;
@@ -192,13 +246,13 @@ const getStores = async (params = {}) => {
   return [];
 };
 
-const getStoreWeatherAlert = async (storeId) => {
-  const response = await apiClient.get(`/api/v1/stores/${storeId}/weather-alert`);
+const getStoreStats = async () => {
+  const response = await apiClient.get('/api/v1/stores/stats');
   return response.data;
 };
 
-const getStoreStats = async () => {
-  const response = await apiClient.get('/api/v1/stores/stats');
+const getStore = async (storeId) => {
+  const response = await apiClient.get(`/api/v1/stores/${storeId}`);
   return response.data;
 };
 
@@ -207,391 +261,29 @@ const createStore = async (storeData) => {
   return response.data;
 };
 
-// ── Analytics ─────────────────────────────────────────────────────────────────
-
-const getCoverageGaps = async (params = {}) => {
-  const response = await apiClient.get('/api/v1/analytics/coverage-gaps', { params });
-  return response.data;
-};
-
-const getOrderTrends = async (params = {}) => {
-  const response = await apiClient.get('/api/v1/analytics/order-trends', { params });
-  const trends = Array.isArray(response.data) ? response.data : response.data?.trends;
-  if (!Array.isArray(trends)) return [];
-  return trends.map((row) => ({
-    ...row,
-    date: String(row.date || ''),
-    orders: Number(row.orders ?? row.total_orders ?? 0),
-  }));
-};
-
-const getPlatformComparison = async () => {
-  const response = await apiClient.get('/api/v1/analytics/platform-comparison');
-  return response.data;
-};
-
-// ── Advanced Analytics ────────────────────────────────────────────────────────
-
-const getDashboardMetrics = async (city = null) => {
-  const params = city ? { city } : {};
-  const response = await apiClient.get('/api/v1/analytics/advanced/dashboard/metrics', { params });
-  return response.data;
-};
-
-const getCityOverview = async () => {
-  const response = await apiClient.get('/api/v1/analytics/advanced/city-overview');
-  return response.data;
-};
-
-const getSentimentOverview = async (city = null) => {
-  const params = city ? { city } : {};
-  const response = await apiClient.get('/api/v1/analytics/advanced/sentiment-overview', { params });
-  return response.data;
-};
-
-const getCompetitiveMoves = async (city = null, days = 30) => {
-  const params = { days, ...(city ? { city } : {}) };
-  const response = await apiClient.get('/api/v1/analytics/advanced/competitive-moves', { params });
-  return response.data;
-};
-
-const exportNeighborhoodsCSV = async (city = null) => {
-  const params = city ? { city } : {};
-  const response = await apiClient.post('/api/v1/analytics/advanced/export/csv', null, {
-    params,
-    responseType: 'blob',
-  });
-  const url = window.URL.createObjectURL(new Blob([response.data]));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `neighborhoods_${city || 'all'}.csv`;
-  a.click();
-  window.URL.revokeObjectURL(url);
-};
-
-// ── Neighborhoods ─────────────────────────────────────────────────────────────
-
+// The cities this workspace operates in: the distinct cities of its stores.
 const getFocusCities = async () => {
-  const response = await apiClient.get('/api/v1/neighborhoods/cities');
-  return Array.isArray(response.data) ? response.data : [];
+  const stores = await getStores();
+  return [...new Set(stores.map((store) => store.city).filter(Boolean))].map((city) => ({ city }));
 };
 
-const getNeighborhoods = async (cityId = null, limit = 50) => {
-  const params = { limit, ...(cityId ? { city_id: cityId } : {}) };
-  const response = await apiClient.get('/api/v1/neighborhoods', { params });
-  return Array.isArray(response.data) ? response.data : [];
-};
+// ── Ingestion ──────────────────────────────────────────────────────────────────
 
-const getNeighborhoodById = async (neighborhoodId) => {
-  const response = await apiClient.get(`/api/v1/neighborhoods/${neighborhoodId}`);
-  return response.data;
-};
-
-const getNeighborhoodDNA = async (neighborhoodId) => {
-  const response = await apiClient.get(`/api/v1/neighborhoods/${neighborhoodId}/dna`);
-  return response.data;
-};
-
-const getTopOpportunities = async (limit = 10, city = null) => {
-  const params = { limit, ...(city ? { city } : {}) };
-  const response = await apiClient.get('/api/v1/analytics/advanced/top-opportunities', { params });
-  return response.data;
-};
-
-// ── Store Simulator ────────────────────────────────────────────────────────────
-
-const predictROI = async (payload) => {
-  const response = await apiClient.post('/api/v1/simulator/predict', payload);
-  return response.data;
-};
-
-const quickEstimate = async (neighborhoodId, investment) => {
-  const response = await apiClient.get('/api/v1/simulator/quick-estimate', {
-    params: { neighborhood_id: neighborhoodId, investment_amount: investment },
+/**
+ * Post a file's worth of batch snapshots in one transaction. Pass
+ * `idempotencyKey` (e.g. a hash of the file) so re-sending the same file is a
+ * no-op; the server then answers with `replayed: true`.
+ */
+const syncInventoryBatchesBulk = async (batches, { idempotencyKey } = {}) => {
+  const response = await apiClient.post('/api/v1/ingestion/inventory/batches/bulk', batches, {
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    timeout: 60000,
   });
   return response.data;
 };
 
-const compareNeighborhoods = async (neighborhoodIds, investment) => {
-  const response = await apiClient.get('/api/v1/simulator/compare', {
-    params: {
-      neighborhood_ids: neighborhoodIds.join(','),
-      investment_amount: investment,
-    },
-  });
-  return response.data;
-};
-
-const proposeLocation = async (simId) => {
-  const response = await apiClient.post(`/api/v1/simulator/propose/${simId}`);
-  return response.data;
-};
-
-const reviewLocation = async (simId, comments) => {
-  const response = await apiClient.post(`/api/v1/simulator/review/${simId}`, { comments });
-  return response.data;
-};
-
-const approveLocation = async (simId) => {
-  const response = await apiClient.post(`/api/v1/simulator/approve/${simId}`);
-  return response.data;
-};
-
-const getProposals = async () => {
-  const response = await apiClient.get('/api/v1/simulator/proposals');
-  return response.data;
-};
-
-// ── Recommendations ───────────────────────────────────────────────────────────
-
-const getCompleteRecommendation = async (neighborhoodId) => {
-  const response = await apiClient.get('/api/v1/recommendations/complete', {
-    params: { neighborhood_id: neighborhoodId },
-  });
-  return response.data;
-};
-
-const getInventoryRecommendation = async (neighborhoodId, budget = 1600000) => {
-  const response = await apiClient.get('/api/v1/recommendations/inventory', {
-    params: { neighborhood_id: neighborhoodId, budget },
-  });
-  return response.data;
-};
-
-const getPricingStrategy = async (neighborhoodId) => {
-  const response = await apiClient.get('/api/v1/recommendations/pricing', {
-    params: { neighborhood_id: neighborhoodId },
-  });
-  return response.data;
-};
-
-const getStoreLayout = async (neighborhoodId, storeSizeSqft = 1500) => {
-  const response = await apiClient.get('/api/v1/recommendations/layout', {
-    params: { neighborhood_id: neighborhoodId, store_size: storeSizeSqft },
-  });
-  return response.data;
-};
-
-// ── Predictions ────────────────────────────────────────────────────────────────
-
-const getOpportunityZones = async (city = null, limit = 20) => {
-  const params = { limit, ...(city ? { city } : {}) };
-  const response = await apiClient.get('/api/v1/placement/opportunity-zones', { params });
-  return response.data;
-};
-
-const predictNeighborhoodDemand = async (neighborhoodId) => {
-  const response = await apiClient.post('/api/v1/predictions/predict-demand', null, {
-    params: { neighborhood_id: neighborhoodId },
-  });
-  return response.data;
-};
-
-const getCityForecast = async (city) => {
-  const response = await apiClient.get('/api/v1/predictions/forecast', { params: { city } });
-  return response.data;
-};
-
-const getForecastNeighborhoods = async () => {
-  const response = await apiClient.get('/api/v1/predictions/neighborhoods');
-  return response.data;
-};
-
-const getDemandForecast = async (payload) => {
-  const response = await apiClient.post('/api/v1/predictions/predict', payload);
-  return response.data;
-};
-
-// ── Analytics: Heatmap ─────────────────────────────────────────────────────────
-
-const getOrderHeatmap = async (city = null, days = 90) => {
-  const params = { days, limit: 5000 };
-  if (city) params.city = city;
-  const response = await apiClient.get('/api/v1/analytics/order-heatmap', { params });
-  return response.data;
-};
-
-// ── ML Models ──────────────────────────────────────────────────────────────────
-
-const getModelList = async () => {
-  const response = await apiClient.get('/api/v1/ml/models');
-  return response.data;
-};
-
-const getModelInfo = async (modelName = 'demand_forecasting_model', stage = 'Production') => {
-  const response = await apiClient.get('/api/v1/ml/model/info', {
-    params: { model_name: modelName, stage },
-  });
-  return response.data;
-};
-
-const getSchedulerJobs = async () => {
-  const response = await apiClient.get('/api/v1/ml/scheduler/jobs');
-  return response.data;
-};
-
-const getMLSettings = async () => {
-  const response = await apiClient.get('/api/v1/ml/settings');
-  return response.data;
-};
-
-const updateMLSettings = async (autoRetrain) => {
-  const response = await apiClient.post('/api/v1/ml/settings', { auto_retrain_enabled: autoRetrain });
-  return response.data;
-};
-
-const checkDriftAndRetrain = async () => {
-  const response = await apiClient.post('/api/v1/ml/check-drift');
-  return response.data;
-};
-
-const trainModel = async () => {
-  const response = await apiClient.post('/api/v1/ml/train');
-  return response.data;
-};
-
-const getAuditLogs = async () => {
-  const response = await apiClient.get('/api/v1/simulator/audit-logs');
-  return response.data;
-};
-
-// ── Placement AI ────────────────────────────────────────────────────────────────
-
-const getPlacementScores = async (city) => {
-  const response = await apiClient.get(`/api/v1/placement/score/${city}`);
-  return response.data;
-};
-
-const getPlacementSummary = async (city = null) => {
-  const params = city ? { city } : {};
-  const response = await apiClient.get('/api/v1/placement/summary', { params });
-  return response.data;
-};
-
-const getTopPlacementOpps = async (limit = 10) => {
-  const response = await apiClient.get('/api/v1/placement/top', { params: { limit } });
-  return response.data;
-};
-
-// ── Unit Economics ──────────────────────────────────────────────────────────────
-
-const projectEconomics = async (params) => {
-  const response = await apiClient.post('/api/v1/economics/project', params);
-  return response.data;
-};
-
-const getEconomicsBenchmarks = async (city = null) => {
-  const params = city ? { city } : {};
-  const response = await apiClient.get('/api/v1/economics/benchmarks', { params });
-  return response.data;
-};
-
-const listEconomicsProjections = async () => {
-  const response = await apiClient.get('/api/v1/economics/projections');
-  return response.data;
-};
-
-// ── Delivery SLA ────────────────────────────────────────────────────────────────
-
-const getSLAMetrics = async (city = null) => {
-  const params = city ? { city } : {};
-  const response = await apiClient.get('/api/v1/sla/metrics', { params });
-  return response.data;
-};
-
-const getBatchDispatch = async (payload = {}) => {
-  const response = await apiClient.post('/api/v1/sla/batch-dispatch', payload);
-  return response.data;
-};
-
-const reassignOrder = async (payload = {}) => {
-  const response = await apiClient.post('/api/v1/sla/reassign', payload);
-  return response.data;
-};
-
-const getCodVaultLedger = async () => {
-  const response = await apiClient.get('/api/v1/sla/cod-vault');
-  return response.data;
-};
-
-const recordCodVaultDeposit = async (payload) => {
-  const response = await apiClient.post('/api/v1/sla/cod-vault/deposit', payload);
-  return response.data;
-};
-
-const getConformalSlaStats = async (alpha = 0.05, anticipatoryPrepick = false) => {
-  const response = await apiClient.get('/api/v1/sla/conformal-stats', {
-    params: { alpha, anticipatory_prepick: anticipatoryPrepick }
-  });
-  return response.data;
-};
-
-const evaluateConformalSla = async (payload) => {
-  const response = await apiClient.post('/api/v1/sla/conformal-predict', payload);
-  return response.data;
-};
-
-const simulateNeuroSymbolicDarkstore = async (payload = {}) => {
-  const response = await apiClient.post('/api/v1/sla/neuro-symbolic-simulate', payload);
-  return response.data;
-};
-
-// ── Cohorts ─────────────────────────────────────────────────────────────────────
-
-const getCohorts = async () => {
-  const response = await apiClient.get('/api/v1/cohorts');
-  return response.data;
-};
-
-// ── Zero-Waste Resilience Engine ────────────────────────────────────────────────
-
-const getResilienceBatches = async (city = null, category = null) => {
-  const params = {};
-  if (city) params.city = city;
-  if (category) params.category = category;
-  const response = await apiClient.get('/api/v1/resilience/batches', { params });
-  return response.data;
-};
-
-const getBatches = getResilienceBatches;
-
-const simulateDecay = async (hours, city = null, tempFailure = false) => {
-  const payload = { hours, city, temp_failure: tempFailure };
-  const response = await apiClient.post('/api/v1/resilience/batches/decay', payload);
-  return response.data;
-};
-
-const scanQRCrate = async (qrCodeHash, storeId = null) => {
-  const payload = { qr_code_hash: qrCodeHash };
-  if (storeId) payload.store_id = storeId;
-  const response = await apiClient.post('/api/v1/resilience/batches/scan-qr', payload);
-  return response.data;
-};
-
-const verifyPhoto = async (payload) => {
-  // payload: { batch_id, photo_url, bruising_percent, color_state, freshness_score }
-  const response = await apiClient.post('/api/v1/resilience/batches/verify-photo', payload);
-  return response.data;
-};
-
-const applyDynamicMarkdown = async (payload) => {
-  const response = await apiClient.post('/api/v1/resilience/dynamic-markdown/apply', payload);
-  return response.data;
-};
-
-const ocrExpiry = async (imageUrl) => {
-  const payload = { image_url: imageUrl };
-  const response = await apiClient.post('/api/v1/resilience/batches/ocr-expiry', payload);
-  return response.data;
-};
-
-const createBatch = async (batchData) => {
-  const response = await apiClient.post('/api/v1/resilience/batches', batchData);
-  return response.data;
-};
-
-const syncInventoryBatchesBulk = async (batches) => {
-  const response = await apiClient.post('/api/v1/ingestion/inventory/batches/bulk', batches);
+const syncInventoryBatch = async (batch) => {
+  const response = await apiClient.post('/api/v1/ingestion/inventory/batches', batch);
   return response.data;
 };
 
@@ -605,41 +297,19 @@ const testStorefrontWebhook = async (data) => {
   return response.data;
 };
 
-// ── VisionPack AI™ Optical Gatekeeper ──────────────────────────────────────────
-
-const inspectPackingTote = async (data) => {
-  const response = await apiClient.post('/api/v1/vision-pack/inspect', data);
-  return response.data;
-};
-
-const commitPackingPassport = async (data) => {
-  const response = await apiClient.post('/api/v1/vision-pack/commit-passport', data);
-  return response.data;
-};
-
-const getPackingPassport = async (passportQr) => {
-  const response = await apiClient.get(`/api/v1/vision-pack/passport/${passportQr}`);
-  return response.data;
-};
-
-const getRecentPackingVerifications = async (limit = 10) => {
-  const response = await apiClient.get('/api/v1/vision-pack/recent', { params: { limit } });
-  return response.data;
-};
-
-const deleteBatch = async (batchId) => {
-  const response = await apiClient.delete(`/api/v1/resilience/batches/${batchId}`);
-  return response.data;
-};
-
 // ── Health ─────────────────────────────────────────────────────────────────────
 
 const getHealth = async () => {
-  const response = await apiClient.get('/health/live');
+  const response = await apiClient.get('/api/health/live');
   return response.data;
 };
 
-// ── Evidence-backed operator decision loop ──────────────────────────────────
+/** Fire-and-forget request that starts a sleeping server booting. */
+const prewarm = () => {
+  getHealth().catch(() => { /* the waking notice reports failures */ });
+};
+
+// ── Markdown decision loop ─────────────────────────────────────────────────────
 
 const getDecisionQueue = async (city) => {
   const response = await apiClient.get('/api/v1/decision-loop', { params: { city } });
@@ -695,237 +365,31 @@ const getPolicySimulation = async ({ elasticity = 1.5, load_factor = 1.0 } = {})
   return response.data;
 };
 
-const getHealthReady = async () => {
-  const response = await apiClient.get('/health/ready');
+// ── Stock ledger ───────────────────────────────────────────────────────────────
+
+const getStock = async (city) => {
+  const response = await apiClient.get('/api/v1/stock', { params: city ? { city } : {} });
   return response.data;
 };
 
-const resolveLocation = async (q) => {
-  const response = await apiClient.get('/api/v1/geo/resolve', { params: { q } });
+const getStockMovements = async (batchId) => {
+  const response = await apiClient.get(`/api/v1/stock/${encodeURIComponent(batchId)}/movements`);
   return response.data;
 };
 
-const reverseLocation = async (lat, lng) => {
-  const response = await apiClient.get('/api/v1/geo/reverse', { params: { lat, lng } });
+// ── Evaluation evidence (public) ───────────────────────────────────────────────
+
+const getEvidenceIndex = async () => {
+  const response = await apiClient.get('/api/v1/evidence');
   return response.data;
 };
 
-const analyzeLocation = async (params) => {
-  const response = await apiClient.get('/api/v1/geo/analyze', { params });
+const getEvidenceReport = async (name) => {
+  const response = await apiClient.get(`/api/v1/evidence/${encodeURIComponent(name)}`);
   return response.data;
 };
-
-// â”€â”€ Expansion Intelligence â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-const getExpansionOpportunities = async (city = null, limit = 8) => {
-  const params = { limit, ...(city ? { city } : {}) };
-  const response = await apiClient.get('/api/v1/expansion/opportunities', { params });
-  return Array.isArray(response.data) ? response.data : [];
-};
-
-const simulateExpansion = async (neighborhoodId, payload = {}) => {
-  const response = await apiClient.post(`/api/v1/expansion/simulate/${neighborhoodId}`, null, {
-    params: payload,
-  });
-  return response.data;
-};
-
-const getExpansionLedger = async (params = {}) => {
-  const response = await apiClient.get('/api/v1/expansion/ledger', { params });
-  return Array.isArray(response.data) ? response.data : [];
-};
-
-const reviewExpansionDecision = async (simulationId, review_notes) => {
-  const response = await apiClient.post(`/api/v1/expansion/decisions/${simulationId}/review`, { review_notes });
-  return response.data;
-};
-
-const approveExpansionDecision = async (simulationId) => {
-  const response = await apiClient.post(`/api/v1/expansion/decisions/${simulationId}/approve`);
-  return response.data;
-};
-
-// ── Local Events ──────────────────────────────────────────────────────────────
-
-const getEvents = async (params) => {
-  try {
-    const response = await apiClient.get('/api/v1/events', { params });
-    if (Array.isArray(response.data)) return response.data;
-  } catch (err) {
-    console.warn('Events unavailable; sample events are not shown as current demand signals', err);
-    return [];
-  }
-  return [];
-};
-
-const createEvent = async (payload) => {
-  const response = await apiClient.post('/api/v1/events', payload);
-  return response.data;
-};
-
-const updateEvent = async (eventId, payload) => {
-  const response = await apiClient.put(`/api/v1/events/${eventId}`, payload);
-  return response.data;
-};
-
-const deleteEvent = async (eventId) => {
-  const response = await apiClient.delete(`/api/v1/events/${eventId}`);
-  return response.data;
-};
-
-// ── Benchmarks & Stress Testing ─────────────────────────────────────────────
-
-export const getBenchmarksSummary = async () => {
-  const response = await apiClient.get('/api/v1/benchmarks/summary');
-  return response.data;
-};
-
-export const runBenchmarksStressTest = async (sampleSize = 250) => {
-  const response = await apiClient.post(`/api/v1/benchmarks/run-stress-test?sample_size=${sampleSize}`);
-  return response.data;
-};
-
-// ── Playbook Automation ──────────────────────────────────────────────────────
-
-const getPlaybooks = async (params) => {
-  const response = await apiClient.get('/api/v1/playbooks', { params });
-  return response.data;
-};
-
-const createPlaybook = async (payload) => {
-  const response = await apiClient.post('/api/v1/playbooks', payload);
-  return response.data;
-};
-
-const updatePlaybook = async (id, payload) => {
-  const response = await apiClient.put(`/api/v1/playbooks/${id}`, payload);
-  return response.data;
-};
-
-const deletePlaybook = async (id) => {
-  const response = await apiClient.delete(`/api/v1/playbooks/${id}`);
-  return response.data;
-};
-
-const togglePlaybook = async (id) => {
-  const response = await apiClient.post(`/api/v1/playbooks/${id}/toggle`);
-  return response.data;
-};
-
-const testPlaybook = async (id, eventData) => {
-  const response = await apiClient.post(`/api/v1/playbooks/${id}/test`, { event_data: eventData });
-  return response.data;
-};
-
-const getPlaybookExecutions = async (params) => {
-  const response = await apiClient.get('/api/v1/playbooks/executions', { params });
-  return response.data;
-};
-
-const getPlaybookStats = async () => {
-  const response = await apiClient.get('/api/v1/playbooks/stats');
-  return response.data;
-};
-
-const getPlaybookTriggers = async () => {
-  const response = await apiClient.get('/api/v1/playbooks/triggers');
-  return response.data;
-};
-
-const getPlaybookActions = async () => {
-  const response = await apiClient.get('/api/v1/playbooks/actions');
-  return response.data;
-};
-
-// ── Cannibalization Simulator ─────────────────────────────────────────────────
-
-const analyzeCannibalization = async (payload) => {
-  const response = await apiClient.post('/api/v1/cannibalization/analyze', payload);
-  return response.data;
-};
-
-const getCannibalizationHistory = async (params) => {
-  const response = await apiClient.get('/api/v1/cannibalization/history', { params });
-  return response.data;
-};
-
-// ── Neighborhood Mood Score ──────────────────────────────────────────────────
-
-const getNeighborhoodMood = async (neighborhoodId) => {
-  const response = await apiClient.get(`/api/v1/mood/neighborhood/${neighborhoodId}`);
-  return response.data;
-};
-
-const getCityMood = async (city) => {
-  const response = await apiClient.get(`/api/v1/mood/city/${city}`);
-  return response.data;
-};
-
-const getMoodSummary = async () => {
-  const response = await apiClient.get('/api/v1/mood/summary');
-  return response.data;
-};
-
-// ── Named export ──────────────────────────────────────────────────────────────
-
-
-// Autonomous Grid & War Room
-const optimizeThermodynamicSlotting = async (payload = {}) => {
-  const response = await apiClient.post('/api/v1/autonomous-grid/slotting-optimize', payload);
-  return response.data?.data;
-};
-
-const computeSwarmIntercept = async (payload = {}) => {
-  const response = await apiClient.post('/api/v1/autonomous-grid/swarm-intercept', payload);
-  return response.data?.data;
-};
-
-
-const executeTransshipment = async (payload) => {
-  const response = await apiClient.post('/api/v1/autonomous-grid/execute-transshipment', payload);
-  return response.data;
-};
-
-const applySlotting = async (payload) => {
-  const response = await apiClient.post('/api/v1/autonomous-grid/apply-slotting', payload);
-  return response.data;
-};
-
-const getMultiHubMesh = async () => {
-  const response = await apiClient.get('/api/v1/autonomous-grid/multi-hub-mesh');
-  return response.data?.data;
-};
-
-const getCompetitors = async (city = null) => {
-  const params = { include_competitors: true };
-  if (city && city !== 'All') params.city = city;
-  const response = await apiClient.get('/api/v1/stores', { params });
-  const all = Array.isArray(response.data) ? response.data : (response.data?.stores || []);
-  return all.filter((s) => s.is_competitor || s.competitor || (s.platform && s.platform.toLowerCase() !== 'darkstor'));
-};
-
-// Synthetic pipeline sanity check. Errors propagate so the page can say the
-// check is unavailable; there is deliberately no locally invented fallback.
-const getMlBenchmark = async (forceRefresh = false) => {
-  const response = await apiClient.get('/api/v1/ml/benchmark', {
-    params: forceRefresh ? { force_refresh: true } : undefined,
-    timeout: 60000, // trains small models on first call
-  });
-  return response.data?.data || response.data;
-};
-
-export const getRiderTelemetryStream = (city = 'Bangalore') =>
-  apiClient.get('/api/v1/sla/rider/telemetry-stream', { params: { city } }).then(r => r.data);
-
-export const sendRiderTelemetryPing = (payload) =>
-  apiClient.post('/api/v1/sla/rider/telemetry-ping', payload).then(r => r.data);
 
 export const api = {
-  // Local Events
-  getEvents,
-  createEvent,
-  updateEvent,
-  deleteEvent,
-
   // Auth
   login,
   demoLogin,
@@ -938,111 +402,17 @@ export const api = {
   // Stores
   getStores,
   getStoreStats,
-  getStoreWeatherAlert,
+  getStore,
   createStore,
-
-  // Analytics
-  getCoverageGaps,
-  getOrderHeatmap,
-  getOrderTrends,
-  getPlatformComparison,
-
-  // Advanced Analytics
-  getDashboardMetrics,
-  getCityOverview,
-  getSentimentOverview,
-  getCompetitiveMoves,
-  exportNeighborhoodsCSV,
-
-  // Neighborhoods
   getFocusCities,
-  getNeighborhoods,
-  getNeighborhoodById,
-  getNeighborhoodDNA,
-  getTopOpportunities,
 
-  // Simulator
-  predictROI,
-  quickEstimate,
-  compareNeighborhoods,
-  proposeLocation,
-  reviewLocation,
-  approveLocation,
-  getProposals,
-
-  // Recommendations
-  getCompleteRecommendation,
-  getInventoryRecommendation,
-  getPricingStrategy,
-  getStoreLayout,
-
-  // Predictions
-  getOpportunityZones,
-  predictNeighborhoodDemand,
-  getCityForecast,
-  getForecastNeighborhoods,
-  getDemandForecast,
-
-  // Placement AI
-  getPlacementScores,
-  getPlacementSummary,
-  getTopPlacementOpps,
-
-  // Unit Economics
-  projectEconomics,
-  getEconomicsBenchmarks,
-  listEconomicsProjections,
-
-  // Delivery SLA
-  getSLAMetrics,
-  getBatchDispatch,
-  reassignOrder,
-  getCodVaultLedger,
-  recordCodVaultDeposit,
-  getConformalSlaStats,
-  evaluateConformalSla,
-  simulateNeuroSymbolicDarkstore,
-  optimizeThermodynamicSlotting,
-  computeSwarmIntercept,
-  getMultiHubMesh,
-  executeTransshipment,
-  applySlotting,
-
-  // Cohorts
-  getCohorts,
-
-  // ML Models
-  getModelList,
-  getModelInfo,
-  getSchedulerJobs,
-  getMLSettings,
-  updateMLSettings,
-  checkDriftAndRetrain,
-  trainModel,
-  getAuditLogs,
-
-  // VisionPack AI
-  inspectPackingTote,
-  commitPackingPassport,
-  getPackingPassport,
-  getRecentPackingVerifications,
-
-  // Resilience
-  getResilienceBatches,
-  getBatches,
-  createBatch,
-  deleteBatch,
+  // Ingestion
   syncInventoryBatchesBulk,
+  syncInventoryBatch,
   ingestOrderEvent,
   testStorefrontWebhook,
-  simulateDecay,
-  scanQRCrate,
-  verifyPhoto,
-  applyDynamicMarkdown,
-  ocrExpiry,
 
-  // System
-  getHealth,
+  // Decision loop
   getDecisionQueue,
   getDecisionImpact,
   applyDecisionRecommendation,
@@ -1051,48 +421,18 @@ export const api = {
   getPolicySimulation,
   getStorePolicies,
   setStorePolicy,
-  getHealthReady,
 
-  // Expansion Intelligence
-  getExpansionOpportunities,
-  simulateExpansion,
-  getExpansionLedger,
-  reviewExpansionDecision,
-  approveExpansionDecision,
-  getCompetitors,
-  getMlBenchmark,
-  getBenchmarksSummary,
-  runBenchmarksStressTest,
+  // Stock
+  getStock,
+  getStockMovements,
 
-  // Geo Intelligence
-  resolveLocation,
-  reverseLocation,
-  analyzeLocation,
+  // Evidence
+  getEvidenceIndex,
+  getEvidenceReport,
 
-  // Playbook Automation
-  getPlaybooks,
-  createPlaybook,
-  updatePlaybook,
-  deletePlaybook,
-  togglePlaybook,
-  testPlaybook,
-  getPlaybookExecutions,
-  getPlaybookStats,
-  getPlaybookTriggers,
-  getPlaybookActions,
-
-  // Cannibalization
-  analyzeCannibalization,
-  getCannibalizationHistory,
-
-  // Mood Score
-  getNeighborhoodMood,
-  getCityMood,
-  getMoodSummary,
-
-  // Rider Telemetry
-  getRiderTelemetryStream,
-  sendRiderTelemetryPing,
+  // System
+  getHealth,
+  prewarm,
 };
 
 export default apiClient;

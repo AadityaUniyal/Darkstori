@@ -1,0 +1,32 @@
+# Render Blueprint for the Darkstori API (free plan). Secrets marked
+# `sync: false` are entered in the Render dashboard, never committed.
+services:
+  - type: web
+    name: darkstori-api
+    runtime: docker
+    plan: free
+    region: virginia          # same AWS region as the Neon database (us-east-1)
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/live
+    autoDeploy: true
+    branch: main
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL       # Neon direct (non-pooled) connection string
+        sync: false
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: ENCRYPTION_KEY     # Fernet key
+        sync: false
+      - key: INBOUND_WEBHOOK_SECRET
+        generateValue: true
+      - key: ALLOWED_ORIGINS    # the Vercel frontend origin
+        sync: false
+      - key: PUBLIC_SANDBOX
+        value: "true"
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "720"
+      - key: WEB_CONCURRENCY
+        value: "1"

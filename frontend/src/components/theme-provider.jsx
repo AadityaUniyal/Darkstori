@@ -29,10 +29,12 @@ export function ThemeProvider({
         : "light"
 
       root.classList.add(systemTheme)
+      root.dataset.theme = systemTheme
       return
     }
 
     root.classList.add(theme)
+    root.dataset.theme = theme // the colour tokens are keyed on data-theme
   }, [theme])
 
   const value = {

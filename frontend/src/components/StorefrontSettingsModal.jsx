@@ -1,11 +1,28 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import {
-  Webhook, Globe, Shield, Send, CheckCircle2, AlertCircle, X,
-  Key, RefreshCw, Layers, Copy, Check, ExternalLink, Zap
-} from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
+import { Send, X, RefreshCw, Copy, Check } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../services/api';
+import { Button, Pill } from './ui/page';
+
+const labelClass = 'eyebrow block';
+const inputClass = 'h-9 w-full min-w-0 flex-1 border border-foreground/30 bg-background px-3 font-mono text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-foreground';
+
+const PLATFORMS = [
+  { id: 'shopify', label: 'Shopify Plus / Headless' },
+  { id: 'nextjs', label: 'Custom Next.js / React' },
+  { id: 'woocommerce', label: 'WooCommerce / POS' },
+  { id: 'blinkit_merchant', label: 'Blinkit Merchant API' },
+  { id: 'zepto_dark', label: 'Zepto Dark Partner' },
+  { id: 'custom_webhook', label: 'Custom REST webhook' },
+];
+
+const EVENTS = [
+  { key: 'priceUpdate', label: 'inventory.price_update', desc: 'Push each applied markdown price' },
+  { key: 'stockout', label: 'inventory.stockout', desc: 'Push when shelf stock reaches 0 units' },
+  { key: 'orderDispatched', label: 'order.dispatched', desc: 'Notify the storefront when an order leaves' },
+  { key: 'expiryAlert', label: 'resilience.expiry_alert', desc: 'Alert the store manager 2 h before expiry' },
+];
 
 const STORAGE_KEY = 'darkstor_storefront_config';
 
@@ -138,277 +155,186 @@ export default function StorefrontSettingsModal({ isOpen, onClose }) {
     onClose();
   };
 
+  const inboundUrl = typeof window !== 'undefined'
+    ? `${window.location.origin}/api/v1/ingestion/storefront/webhook/receive`
+    : 'https://darkstori.onrender.com/api/v1/ingestion/storefront/webhook/receive';
+
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md overflow-y-auto">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 15 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 15 }}
-          className="relative w-full max-w-2xl bg-[#0B0F19] border border-white/10 rounded-2xl shadow-2xl p-6 text-white my-8"
-        >
-          {/* Header */}
-          <div className="flex items-start justify-between pb-4 border-b border-white/10">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-violet-500/10 border border-violet-500/20 text-violet-400">
-                <Webhook size={22} />
-              </div>
-              <div>
-                <h3 className="text-lg font-bold font-display text-white">Storefront & OMS Integrations</h3>
-                <p className="text-xs text-slate-400">Configure outbound stockout hooks, price decay sync, and GST compliance.</p>
-              </div>
-            </div>
-            <button
-              onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
-            >
-              <X size={18} />
-            </button>
+    <div className="fixed inset-0 z-[1000] flex items-start justify-center overflow-y-auto bg-foreground/40 p-4" onClick={onClose}>
+      <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="storefront-title"
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.22, ease: [0.2, 0.9, 0.1, 1] }}
+        className="relative my-8 w-full max-w-2xl border border-foreground bg-background text-foreground shadow-label"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-foreground px-6 py-4">
+          <div>
+            <p className="eyebrow">Settings · integrations</p>
+            <h3 id="storefront-title" className="mt-1 font-sign text-3xl font-extrabold uppercase leading-none">Webhooks &amp; integrations</h3>
+            <p className="mt-1.5 text-xs text-muted-foreground">Where applied markdown prices are sent, and how your storefront talks back.</p>
           </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close settings"
+            className="grid h-8 w-8 shrink-0 place-items-center text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
+          >
+            <X size={18} />
+          </button>
+        </div>
 
-          <div className="mt-5 space-y-5 max-h-[70vh] overflow-y-auto pr-1">
-            {/* Storefront Platform Selection */}
+        <div className="max-h-[70vh] space-y-6 overflow-y-auto px-6 py-5">
+          <section>
+            <p className={labelClass}>Storefront platform</p>
+            <div className="mt-2 grid grid-cols-2 border-l border-t border-foreground/20 sm:grid-cols-3">
+              {PLATFORMS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={platform === item.id}
+                  onClick={() => setPlatform(item.id)}
+                  className={`relative border-b border-r border-foreground/20 px-3 py-2.5 text-left text-xs font-medium transition-colors ${
+                    platform === item.id ? 'bg-foreground text-background' : 'text-foreground hover:bg-foreground/[0.05]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="space-y-4">
+            <div className="border border-foreground/20 bg-card p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className={labelClass}>Darkstori inbound receiver</p>
+                <Pill tone="ink">HMAC-SHA256 verified</Pill>
+              </div>
+              <div className="mt-2 flex items-center gap-2">
+                <input type="text" readOnly value={inboundUrl} aria-label="Inbound receiver URL" className={`${inputClass} select-all`} />
+                <Button variant="secondary" size="sm" onClick={handleCopyInboundUrl} className="h-9 shrink-0">
+                  {copiedInbound ? <Check size={14} /> : <Copy size={14} />} {copiedInbound ? 'Copied' : 'Copy'}
+                </Button>
+              </div>
+              <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+                Point your Shopify, Unicommerce or Increff order webhooks here. Accepts <code className="font-mono text-foreground">X-Darkstor-Signature</code> or <code className="font-mono text-foreground">X-Shopify-Hmac-SHA256</code>.
+              </p>
+            </div>
+
+            <label className="block">
+              <span className={labelClass}>Outbound webhook URL (POST)</span>
+              <input
+                type="url"
+                value={webhookUrl}
+                onChange={(e) => setWebhookUrl(e.target.value)}
+                placeholder="https://api.yourstore.com/webhooks/darkstor"
+                className={`${inputClass} mt-1.5`}
+              />
+            </label>
+
             <div>
-              <label className="text-xs font-semibold text-slate-300 block mb-1.5">
-                Consumer Storefront Architecture
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {[
-                  { id: 'shopify', label: 'Shopify Plus / Headless' },
-                  { id: 'nextjs', label: 'Custom Next.js / React' },
-                  { id: 'woocommerce', label: 'WooCommerce / POS' },
-                  { id: 'blinkit_merchant', label: 'Blinkit Merchant API' },
-                  { id: 'zepto_dark', label: 'Zepto Dark Partner' },
-                  { id: 'custom_webhook', label: 'Custom Rest Webhook' }
-                ].map(item => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setPlatform(item.id)}
-                    className={`p-2.5 rounded-xl text-left border text-xs font-medium transition-all ${
-                      platform === item.id
-                        ? 'border-violet-500 bg-violet-500/15 text-white font-bold'
-                        : 'border-white/5 bg-white/[0.03] text-slate-400 hover:bg-white/[0.06]'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Webhook Endpoint & HMAC Key */}
-            <div className="space-y-3">
-              {/* Inbound Webhook Receiver URL */}
-              <div className="p-3 rounded-xl bg-violet-500/10 border border-violet-500/20">
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-violet-300 flex items-center gap-1.5">
-                    <Zap size={13} className="text-violet-400" />
-                    <span>DarkStori Inbound Receiver (Shopify / ERP Ingest)</span>
-                  </label>
-                  <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-300 border border-violet-500/30">
-                    HMAC-SHA256 Verified
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    readOnly
-                    value={typeof window !== 'undefined' ? `${window.location.origin}/api/v1/ingestion/storefront/webhook/receive` : 'https://darkstori.onrender.com/api/v1/ingestion/storefront/webhook/receive'}
-                    className="flex-1 bg-[#0D121F] border border-violet-500/30 rounded-xl px-3 py-2 text-xs font-mono text-violet-200 select-all outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleCopyInboundUrl}
-                    className="px-3 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-medium text-white flex items-center gap-1.5 shrink-0 transition-colors"
-                  >
-                    {copiedInbound ? <Check size={14} className="text-white" /> : <Copy size={14} />}
-                    <span>{copiedInbound ? 'Copied' : 'Copy'}</span>
-                  </button>
-                </div>
-                <p className="text-[10px] text-slate-400 mt-1.5">
-                  Point your Shopify / Unicommerce / Increff order creation webhooks to this endpoint. Supports <code className="text-violet-300">X-Darkstor-Signature</code> or <code className="text-violet-300">X-Shopify-Hmac-SHA256</code>.
-                </p>
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-slate-300 block mb-1">
-                  Outbound Webhook URL (POST Target)
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="url"
-                    value={webhookUrl}
-                    onChange={(e) => setWebhookUrl(e.target.value)}
-                    placeholder="https://api.yourstore.com/webhooks/darkstor"
-                    className="flex-1 bg-[#141A26] border border-white/10 rounded-xl px-3 py-2 text-xs font-mono text-white placeholder-slate-500 outline-none focus:border-violet-500"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                    <Key size={13} className="text-amber-400" />
-                    <span>HMAC SHA-256 Signing Secret</span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={handleGenerateSecret}
-                    className="text-[11px] text-violet-400 hover:underline flex items-center gap-1"
-                  >
-                    <RefreshCw size={11} /> Generate New
-                  </button>
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={hmacSecret}
-                    onChange={(e) => setHmacSecret(e.target.value)}
-                    className="flex-1 bg-[#141A26] border border-white/10 rounded-xl px-3 py-2 text-xs font-mono text-amber-300 outline-none focus:border-amber-400"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleCopySecret}
-                    className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-medium text-slate-200 flex items-center gap-1.5 shrink-0"
-                  >
-                    {copiedKey ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
-                    <span>{copiedKey ? 'Copied' : 'Copy'}</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Event Subscriptions */}
-            <div>
-              <label className="text-xs font-semibold text-slate-300 block mb-2">
-                Live Event Subscriptions (Webhooks)
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                {[
-                  { key: 'priceUpdate', label: 'inventory.price_update', desc: 'Push real-time perishable markdown' },
-                  { key: 'stockout', label: 'inventory.stockout', desc: 'Push when shelf stock reaches 0 units' },
-                  { key: 'orderDispatched', label: 'order.dispatched', desc: 'Notify storefront when rider receives bag' },
-                  { key: 'expiryAlert', label: 'resilience.expiry_alert', desc: 'Alert store manager 2 hrs before expiry' }
-                ].map(ev => (
-                  <label
-                    key={ev.key}
-                    className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-all ${
-                      events[ev.key]
-                        ? 'border-emerald-500/40 bg-emerald-500/10 text-white'
-                        : 'border-white/5 bg-white/[0.02] text-slate-400'
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={events[ev.key]}
-                      onChange={(e) => setEvents({ ...events, [ev.key]: e.target.checked })}
-                      className="mt-0.5 rounded accent-emerald-500"
-                    />
-                    <div>
-                      <div className="font-mono font-bold text-[11px] text-emerald-300">{ev.label}</div>
-                      <div className="text-[10px] text-slate-400">{ev.desc}</div>
-                    </div>
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            {/* Indian Dark Store Regulatory & Tax Details */}
-            <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-bold text-white uppercase tracking-wider">
-                <Shield size={14} className="text-emerald-400" />
-                <span>Indian Dark Store Statutory & Compliance Registration</span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">State GSTIN</label>
-                  <input
-                    type="text"
-                    value={gstin}
-                    onChange={(e) => setGstin(e.target.value.toUpperCase())}
-                    className="w-full bg-[#141A26] border border-white/10 rounded-lg p-2 text-xs font-mono text-white"
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">FSSAI Storage License</label>
-                  <input
-                    type="text"
-                    value={fssai}
-                    onChange={(e) => setFssai(e.target.value)}
-                    className="w-full bg-[#141A26] border border-white/10 rounded-lg p-2 text-xs font-mono text-white"
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">Max Geofence Radius</label>
-                  <div className="flex items-center bg-[#141A26] border border-white/10 rounded-lg px-2">
-                    <input
-                      type="number"
-                      step="0.1"
-                      value={geofenceKm}
-                      onChange={(e) => setGeofenceKm(e.target.value)}
-                      className="w-full bg-transparent p-2 text-xs font-mono text-white outline-none"
-                    />
-                    <span className="text-[11px] text-slate-400">km</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Test Ping Diagnostic Box */}
-            <div className="p-3.5 rounded-xl bg-[#141A26] border border-violet-500/20 space-y-2">
               <div className="flex items-center justify-between">
-                <div className="text-xs font-bold text-white flex items-center gap-1.5">
-                  <Zap size={14} className="text-amber-400" />
-                  <span>Integration Health & Payload Ping</span>
-                </div>
+                <label htmlFor="hmac-secret" className={labelClass}>HMAC SHA-256 signing secret</label>
                 <button
                   type="button"
-                  onClick={handleTestPing}
-                  disabled={isPinging}
-                  className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-md shadow-violet-600/20"
+                  onClick={handleGenerateSecret}
+                  className="inline-flex items-center gap-1 font-mono text-[10.5px] uppercase tracking-[0.08em] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
                 >
-                  <Send size={12} className={isPinging ? 'animate-spin' : ''} />
-                  <span>{isPinging ? 'Testing...' : 'Send Test Ping'}</span>
+                  <RefreshCw size={11} /> Generate new
                 </button>
               </div>
-
-              {testResult && (
-                <div className="mt-2 p-2.5 rounded-lg bg-black/50 border border-white/10 font-mono text-[11px] space-y-1">
-                  <div className="flex items-center justify-between text-slate-300">
-                    <span>Status: <strong className={testResult.status_code === 200 ? 'text-emerald-400' : 'text-amber-400'}>{testResult.status_code} ({testResult.status})</strong></span>
-                    {testResult.latency_ms && <span className="text-slate-400">{testResult.latency_ms} ms</span>}
-                  </div>
-                  <div className="text-slate-400 text-[10px] truncate">Target: {testResult.target_url}</div>
-                  {testResult.hmac_signature && (
-                    <div className="text-[10px] text-amber-300/80 truncate">Header: X-Darkstor-Signature: {testResult.hmac_signature.slice(0, 32)}...</div>
-                  )}
-                  <div className="text-slate-300 text-[10px] pt-1">{testResult.detail}</div>
-                </div>
-              )}
+              <div className="mt-1.5 flex items-center gap-2">
+                <input
+                  id="hmac-secret"
+                  type="text"
+                  value={hmacSecret}
+                  onChange={(e) => setHmacSecret(e.target.value)}
+                  className={inputClass}
+                />
+                <Button variant="secondary" size="sm" onClick={handleCopySecret} className="h-9 shrink-0">
+                  {copiedKey ? <Check size={14} /> : <Copy size={14} />} {copiedKey ? 'Copied' : 'Copy'}
+                </Button>
+              </div>
             </div>
-          </div>
+          </section>
 
-          {/* Footer Actions */}
-          <div className="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-white/10">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/5 transition-all"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleSave}
-              className="px-5 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-black shadow-lg shadow-emerald-500/20 transition-all flex items-center gap-2"
-            >
-              <CheckCircle2 size={15} />
-              <span>Save Integration Config</span>
-            </button>
-          </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+          <section>
+            <p className={labelClass}>Event subscriptions</p>
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {EVENTS.map((ev) => (
+                <label
+                  key={ev.key}
+                  className={`flex cursor-pointer items-start gap-2.5 border px-3 py-2.5 transition-colors ${
+                    events[ev.key] ? 'border-foreground bg-card' : 'border-foreground/20 hover:border-foreground/50'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={events[ev.key]}
+                    onChange={(e) => setEvents({ ...events, [ev.key]: e.target.checked })}
+                    className="mt-0.5 h-3.5 w-3.5 accent-[#0A1018] dark:accent-[#F5F2EA]"
+                  />
+                  <span>
+                    <span className="block font-mono text-[11px] font-semibold text-foreground">{ev.label}</span>
+                    <span className="block text-[11px] text-muted-foreground">{ev.desc}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </section>
+
+          <section className="border-t border-foreground/15 pt-5">
+            <p className={labelClass}>Statutory registration</p>
+            <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <label className="block">
+                <span className="text-[11px] text-muted-foreground">State GSTIN</span>
+                <input type="text" value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} className={`${inputClass} mt-1`} />
+              </label>
+              <label className="block">
+                <span className="text-[11px] text-muted-foreground">FSSAI storage licence</span>
+                <input type="text" value={fssai} onChange={(e) => setFssai(e.target.value)} className={`${inputClass} mt-1`} />
+              </label>
+              <label className="block">
+                <span className="text-[11px] text-muted-foreground">Max geofence radius (km)</span>
+                <input type="number" step="0.1" value={geofenceKm} onChange={(e) => setGeofenceKm(e.target.value)} className={`${inputClass} mt-1`} />
+              </label>
+            </div>
+          </section>
+
+          <section className="border border-dashed border-foreground/35 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className={labelClass}>Test the outbound webhook</p>
+              <Button variant="secondary" size="sm" onClick={handleTestPing} disabled={isPinging}>
+                <Send size={12} className={isPinging ? 'animate-pulse' : ''} /> {isPinging ? 'Testing…' : 'Send test ping'}
+              </Button>
+            </div>
+
+            {testResult && (
+              <div className="mt-3 space-y-1 border-t border-dashed border-foreground/25 pt-3 font-mono text-[11px]">
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">
+                    Status <strong className={testResult.status_code === 200 ? 'text-fresh' : 'text-amber-700 dark:text-amber-300'}>{testResult.status_code} ({testResult.status})</strong>
+                  </span>
+                  {testResult.latency_ms && <span className="tabular-nums text-muted-foreground">{testResult.latency_ms} ms</span>}
+                </div>
+                <div className="truncate text-[10.5px] text-muted-foreground">Target: {testResult.target_url}</div>
+                {testResult.hmac_signature && (
+                  <div className="truncate text-[10.5px] text-muted-foreground">X-Darkstor-Signature: {testResult.hmac_signature.slice(0, 32)}…</div>
+                )}
+                <div className="pt-1 text-[10.5px] text-foreground">{testResult.detail}</div>
+              </div>
+            )}
+          </section>
+        </div>
+
+        <div className="flex items-center justify-end gap-2 border-t border-foreground/15 px-6 py-4">
+          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+          <Button variant="primary" size="sm" onClick={handleSave}>Save settings</Button>
+        </div>
+      </motion.div>
+    </div>
   );
 }

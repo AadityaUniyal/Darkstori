@@ -1,30 +1,22 @@
-#!/bin/bash
-set -e
+#!/bin/sh
+# Migrate, then serve. A failed migration stops the deploy instead of starting
+# the API against a schema it does not match.
+set -eu
 
-echo "Running database initialization..."
 cd /app
-python -c "
-import asyncio
-from backend.database.connection import init_db
-asyncio.run(init_db())
-print('Database initialized.')
-"
 
-echo "Stamping database schema with Alembic..."
-alembic upgrade head || echo 'Alembic upgrade failed or no migrations pending — continuing...'
-
-if [ "$SEED_DEMO_DATA" = "true" ]; then
-  echo "Seeding demo data..."
-  python -c "
-import asyncio
-from backend.database.connection import AsyncSessionLocal
-from backend.api.routes.seed_data import seed_database
-async def run():
-    async with AsyncSessionLocal() as db:
-        await seed_database(db)
-asyncio.run(run())
-"
+if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
+  echo "Applying database migrations..."
+  python -m alembic -c alembic.ini upgrade head
 fi
 
-echo "Starting Darkstor API..."
-exec uvicorn backend.app:app --host 0.0.0.0 --port ${PORT:-8000} --workers 2
+if [ "${SEED_DEMO_DATA:-false}" = "true" ]; then
+  echo "Seeding the decision-loop sandbox..."
+  python -m backend.pipelines.seed_decision_sandbox
+fi
+
+# One worker by default: the outbox delivery loop and the realtime listener run
+# inside the process, and the free instance has 512 MB.
+echo "Starting Darkstori API on port ${PORT:-8000}..."
+exec uvicorn backend.app:app --host 0.0.0.0 --port "${PORT:-8000}" \
+  --workers "${WEB_CONCURRENCY:-1}" --proxy-headers --forwarded-allow-ips='*'

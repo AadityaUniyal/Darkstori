@@ -195,21 +195,15 @@ export function AuthProvider({ children }) {
       const data = await api.demoLogin(personaData);
       if (data.access_token) {
         const payload = JSON.parse(atob(data.access_token.split('.')[1]));
-        const demoStore = {
-          id: 1,
-          name: `DarkStori - ${personaData.city || 'Bangalore'} Flagship Pod`,
-          city: personaData.city || 'Bangalore',
-          sla: '10m',
-          fleet: 18
-        };
-        localStorage.setItem('darkstori_active_store', JSON.stringify(demoStore));
-        if (personaData.city) localStorage.setItem('darkstori_selected_city', personaData.city);
+        // No store is invented here: pages read the workspace's real stores
+        // from the API. The persona's label is display text, not a city.
+        localStorage.removeItem('darkstori_active_store');
 
         const loggedInUser = {
           id: payload.user_id || data.user_id || personaData.id,
           email: payload.sub || data.email || `${personaData.id}@darkstori.demo`,
           role: payload.role || data.role || personaData.role || 'executive',
-          store: demoStore,
+          store: null,
           isDemo: true
         };
         setUser(loggedInUser);

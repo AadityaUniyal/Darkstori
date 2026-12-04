@@ -1,483 +1,332 @@
-import React, { useState } from 'react';
-import { useNavigate, useLocation, Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
-import { motion } from 'framer-motion';
-import {
-  Mail,
-  Lock,
-  Eye,
-  EyeOff,
-  User,
-  AlertCircle,
-  Loader2,
-  CheckCircle2,
-  Building2,
-  Sparkles,
-  ArrowRight,
-  ChevronLeft,
-  Compass,
-  Layers,
-  Truck
-} from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AlertCircle, ArrowLeft, ArrowRight, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useRole } from '../context/RoleContext';
-import { useCity } from '../context/CityContext';
-import AmbientBackground from '../components/AmbientBackground';
-import './AuthPage.css';
+import { Wordmark } from '../components/brand/Logo';
+import { Button, Pill, PriceTag } from '../components/ui/page';
+import ServerWakeNotice from '../components/ServerWakeNotice';
+import { api } from '../services/api';
 
-const UNIFIED_PERSONAS = [
-  {
-    id: 'executive',
-    role: 'executive',
-    title: 'Executive / Expansion Director',
-    badge: 'Cupertino Sapphire & Gold',
-    city: 'All 5 Metros',
-    icon: Compass,
-    accentColor: '#F59E0B',
-    targetRoute: '/expansion',
-    description: 'Greenfield scouting, competitor Huff gravity displacement, CapEx & breakeven models, portfolio ROI.'
-  },
-  {
-    id: 'store-gm',
-    role: 'store-gm',
-    title: 'Dark Store General Manager',
-    badge: 'Industrial Saffron & Emerald',
-    city: 'HSR Layout & Indiranagar',
-    icon: Layers,
-    accentColor: '#FF9F1C',
-    targetRoute: '/decisions',
-    description: 'Sub-120s dispatch cadence, single-pass TSP picker routing, Golden Zone slotting, Sigmoid zero-waste.'
-  },
-  {
-    id: 'fleet-commander',
-    role: 'fleet-commander',
-    title: 'Fleet Commander / NOC Chief',
-    badge: 'Last-Mile Swarm Fleet',
-    city: 'NOC War Room (5 Cities)',
-    icon: Truck,
-    accentColor: '#10B981',
-    targetRoute: '/dispatch',
-    description: '10-minute SLA radar, Clarke-Wright multi-drop VRP dispatch, live Doppler monsoon flood protection.'
-  }
+// Everyone lands on tonight's queue: it is the product.
+const HOME = '/decisions';
+
+// Roles a new workspace member can have. Admins (who switch store policies)
+// are assigned on the server, not chosen here.
+const ROLES = [
+  { value: 'store-gm', label: 'Store manager' },
+  { value: 'executive', label: 'Operations lead' },
 ];
+
+const MODES = [
+  { id: 'login', label: 'Sign in' },
+  { id: 'register', label: 'Create workspace' },
+];
+
+const EASE = [0.2, 0.9, 0.1, 1];
+
+function Field({ label, error, hint, children }) {
+  return (
+    <label className="block">
+      <span className="eyebrow mb-2 block !text-foreground">{label}</span>
+      <span className={`flex h-12 items-center gap-2 border bg-card px-3.5 transition-colors focus-within:border-foreground focus-within:shadow-label-sm ${error ? 'border-coral-500' : 'border-foreground/25'}`}>
+        {children}
+      </span>
+      {error ? (
+        <span className="mt-1.5 block text-xs text-coral-600 dark:text-coral-400">{error}</span>
+      ) : hint ? (
+        <span className="mt-1.5 block text-xs text-muted-foreground">{hint}</span>
+      ) : null}
+    </label>
+  );
+}
+
+const inputClass = 'h-full w-full min-w-0 bg-transparent text-[15px] text-foreground placeholder:text-muted-foreground/70 outline-none';
+
+function useMinutesToMidnight() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(id);
+  }, []);
+  const midnight = new Date(now);
+  midnight.setHours(24, 0, 0, 0);
+  return { now, mins: Math.max(0, Math.round((midnight - now) / 60000)) };
+}
+
+/** The left half: the night's deadline, printed large. */
+function DeadlinePanel() {
+  const { now, mins } = useMinutesToMidnight();
+  return (
+    <aside className="relative hidden flex-col justify-between overflow-hidden bg-foreground p-10 text-background lg:flex">
+      <Link to="/" aria-label="Darkstori home" className="text-background [&_*]:!text-background"><Wordmark size={28} /></Link>
+      <div>
+        <p className="font-mono text-[11px] uppercase tracking-[0.14em] opacity-60">
+          {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })} · until stock expires tonight
+        </p>
+        <p className="mt-3 font-sign text-[clamp(6rem,11vw,11rem)] font-black leading-[0.8] tabular-nums">
+          {Math.floor(mins / 60)}h {String(mins % 60).padStart(2, '0')}m
+        </p>
+        <p className="mt-6 max-w-sm font-serif text-3xl italic leading-tight opacity-90">
+          Whatever is still on the shelf at midnight is waste. Price it before then.
+        </p>
+      </div>
+      <div className="flex items-end justify-between gap-6">
+        <div className="rotate-[-4deg] border border-background/30 bg-background p-4 text-foreground shadow-[6px_6px_0_0_rgba(255,210,63,0.9)]">
+          <p className="eyebrow">Curd 400 g · 5 h left</p>
+          <PriceTag was={60} now={48} size="md" className="mt-2" />
+        </div>
+        <p className="max-w-[180px] text-right font-mono text-[10.5px] uppercase leading-relaxed tracking-[0.08em] opacity-50">
+          Example label. Real prices come from your stores’ data.
+        </p>
+      </div>
+    </aside>
+  );
+}
 
 export default function AuthPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, register, isAuthenticated, demoLogin } = useAuth();
+  const reduce = useReducedMotion();
+  const { login, register, demoLogin } = useAuth();
   const { setRole: setGlobalRole } = useRole();
-  const { setSelectedCity: setGlobalCity } = useCity();
 
   const sandboxEnabled = import.meta.env.VITE_ENABLE_SANDBOX === 'true';
-  const queryParams = new URLSearchParams(location.search);
-  const requestedMode = queryParams.get('mode');
+  const params = new URLSearchParams(location.search);
+  const requestedMode = params.get('mode');
   const initialMode = location.pathname === '/register' || requestedMode === 'register'
     ? 'register'
-    : (sandboxEnabled && requestedMode === 'demo' ? 'demo' : 'login');
-  const initialRoleParam = queryParams.get('role');
-  
-  const [authMode, setAuthMode] = useState(initialMode);
-  const [selectedRole, setSelectedRole] = useState(initialRoleParam || 'executive');
-  const [selectedCity, setSelectedCity] = useState('');
+    : sandboxEnabled && requestedMode === 'demo' ? 'demo' : 'login';
 
-  // Input Fields for New Users & Returning Users
+  const [mode, setMode] = useState(initialMode);
+  const [role, setRole] = useState('store-gm');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [organization, setOrganization] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
-  const [onboardingSuccess, setOnboardingSuccess] = useState(null);
+  const [created, setCreated] = useState(null);
+  const [launching, setLaunching] = useState(false);
 
-  // Auth Mutation
+  const modes = sandboxEnabled ? [...MODES, { id: 'demo', label: 'Sandbox' }] : MODES;
+
+  // Start a sleeping server booting while the person types.
+  useEffect(() => { api.prewarm(); }, []);
+
   const authMutation = useMutation({
-    mutationFn: async (payload) => {
-      if (authMode === 'login') {
-        return await login({ email: payload.email, password: payload.password });
-      } else if (authMode === 'register') {
-        return await register({
-          email: payload.email,
-          password: payload.password,
-          full_name: payload.fullName,
-          organization: payload.organization,
-          role: payload.role,
-        });
-      }
+    mutationFn: (payload) => (mode === 'login'
+      ? login({ email: payload.email, password: payload.password })
+      : register({
+        email: payload.email,
+        password: payload.password,
+        full_name: payload.fullName,
+        organization: payload.organization,
+        role: payload.role,
+      })),
+    onSuccess: () => {
+      setGlobalRole(role);
+      if (mode === 'register') setCreated({ fullName, organization });
+      else navigate(HOME, { replace: true });
     },
-    onSuccess: (data) => {
-      setGlobalRole(selectedRole);
-      setGlobalCity(selectedCity);
-      if (authMode === 'register') {
-        setOnboardingSuccess({
-          fullName,
-          organization,
-          role: selectedRole,
-          targetRoute: selectedRole === 'store-gm' ? '/decisions' : selectedRole === 'fleet-commander' ? '/dispatch' : '/expansion'
-        });
-      } else {
-        const target = selectedRole === 'store-gm' ? '/decisions' : selectedRole === 'fleet-commander' ? '/dispatch' : '/expansion';
-        navigate(target, { replace: true });
-      }
-    },
-    onError: (err) => {
-      setErrors({ submit: err.message || 'Authentication failed. Please verify credentials.' });
-    }
+    onError: (err) => setErrors({ submit: err.message || 'Sign-in failed. Check your email and password.' }),
   });
 
+  const switchMode = (next) => {
+    setMode(next);
+    setErrors({});
+  };
+
   const validate = () => {
-    const newErrors = {};
-    if (!email) {
-      newErrors.email = 'Email address is required';
-    } else if (!/\S+@\S+\.\S+/.test(email)) {
-      newErrors.email = 'Enter a valid email (e.g. operator@darkstori.com)';
+    const next = {};
+    if (!email) next.email = 'Enter your work email';
+    else if (!/\S+@\S+\.\S+/.test(email)) next.email = 'That doesn’t look like an email address';
+    if (!password) next.password = 'Enter your password';
+    if (mode === 'register') {
+      if (!fullName.trim()) next.fullName = 'Enter your name';
+      if (!organization.trim()) next.organization = 'Enter your company name';
+      if (password && password.length < 8) next.password = 'Use at least 8 characters';
+      else if (password && !/[A-Z]/.test(password)) next.password = 'Add at least one capital letter';
+      else if (password && !/[0-9]/.test(password)) next.password = 'Add at least one digit';
     }
-
-    if (authMode === 'register') {
-      if (!fullName.trim()) newErrors.fullName = 'Full name is required';
-      if (!organization.trim()) newErrors.organization = 'Enterprise organization or network name is required';
-      
-      // Strict password criteria matching backend
-      if (!password) {
-        newErrors.password = 'Password is required';
-      } else if (password.length < 8) {
-        newErrors.password = 'Password must be at least 8 characters';
-      } else if (!/[A-Z]/.test(password)) {
-        newErrors.password = 'Password must contain at least one uppercase letter (A-Z)';
-      } else if (!/[0-9]/.test(password)) {
-        newErrors.password = 'Password must contain at least one digit (0-9)';
-      }
-
-    } else if (authMode === 'login') {
-      if (!password) {
-        newErrors.password = 'Password is required';
-      }
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    setErrors(next);
+    return Object.keys(next).length === 0;
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
+  const handleSubmit = (event) => {
+    event.preventDefault();
     if (!validate()) return;
-    authMutation.mutate({
-      email,
-      password,
-      fullName,
-      organization,
-      role: selectedRole,
-    });
+    authMutation.mutate({ email, password, fullName, organization, role });
   };
 
-  const handleLaunchPersona = async (persona) => {
+  const launchSandbox = async () => {
+    setLaunching(true);
+    setErrors({});
     try {
-      setGlobalRole(persona.role);
-      await demoLogin({
-        id: persona.id,
-        role: persona.role,
-        title: persona.title,
-        city: selectedCity || persona.city
-      });
-      navigate(persona.targetRoute, { replace: true });
+      setGlobalRole('store-gm');
+      await demoLogin({ id: 'store-gm', role: 'store-gm', title: 'Store manager', city: '' });
+      navigate(HOME, { replace: true });
     } catch (e) {
-      setErrors({ submit: e?.message || 'Failed to initialize operator session.' });
+      setErrors({ submit: e?.message || 'Could not start the sandbox session.' });
+    } finally {
+      setLaunching(false);
     }
   };
+
+  const fade = reduce
+    ? {}
+    : { initial: { opacity: 0, y: 12 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -8 }, transition: { duration: 0.3, ease: EASE } };
 
   return (
-    <div className="auth-page-root">
-      <AmbientBackground />
+    <div className="grid min-h-screen bg-background lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <DeadlinePanel />
 
-      {/* Top Bar */}
-      <div className="auth-top-bar">
-        <Link to="/" className="back-home-link">
-          <ChevronLeft size={16} />
-          <span>Back to DarkStori Overview</span>
-        </Link>
-        <div className="auth-brand-badge">
-          <span className="brand-dot-pulse" />
-          <span>DarkStori Autonomous Operating System</span>
+      <main className="flex min-h-screen flex-col px-5 py-6 sm:px-12">
+        <div className="flex items-center justify-between">
+          <Link to="/" className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground hover:text-foreground">
+            <ArrowLeft size={14} /> Home
+          </Link>
+          <span className="lg:hidden"><Wordmark size={24} /></span>
         </div>
-      </div>
 
-      <div className="auth-main-card-container">
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
-          className="auth-glass-box"
-          style={{ maxWidth: authMode === 'register' ? '680px' : '520px' }}
-        >
-          {/* Header Switcher */}
-          <div className="auth-tab-pill-bar">
-            <button
-              className={`auth-tab-btn ${authMode === 'login' ? 'active' : ''}`}
-              onClick={() => { setAuthMode('login'); setErrors({}); }}
-            >
-              Sign In
-            </button>
-            <button
-              className={`auth-tab-btn ${authMode === 'register' ? 'active' : ''}`}
-              onClick={() => { setAuthMode('register'); setErrors({}); }}
-            >
-              Register New Hub
-            </button>
-            {sandboxEnabled && (
+        <div className="mx-auto flex w-full max-w-[460px] flex-1 flex-col justify-center py-10">
+          <div className="mb-6 empty:hidden"><ServerWakeNotice placement="inline" /></div>
+          <div className="mb-10 flex border border-foreground" role="tablist" aria-label="Account">
+            {modes.map((m) => (
               <button
-                className={`auth-tab-btn ${authMode === 'demo' ? 'active' : ''}`}
-                onClick={() => { setAuthMode('demo'); setErrors({}); }}
+                key={m.id}
+                type="button"
+                role="tab"
+                aria-selected={mode === m.id}
+                onClick={() => switchMode(m.id)}
+                className={`relative flex-1 px-3 py-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.12em] transition-colors [&:not(:first-child)]:border-l [&:not(:first-child)]:border-foreground ${mode === m.id ? 'text-background' : 'text-foreground hover:bg-foreground/[0.05]'}`}
               >
-                <Sparkles size={14} className="sparkle-gold" />
-                <span>Local Sandbox</span>
+                {mode === m.id && (
+                  <motion.span layoutId="auth-tab" className="absolute inset-0 bg-foreground" transition={{ type: 'spring', stiffness: 500, damping: 40 }} />
+                )}
+                <span className="relative">{m.label}</span>
               </button>
-            )}
+            ))}
           </div>
 
-          {/* NEW USER ONBOARDING SUCCESS CONFIRMATION */}
-          {onboardingSuccess && (
-            <div className="p-6 text-center space-y-5">
-              <div className="w-16 h-16 rounded-full bg-emerald-500/20 text-emerald-400 mx-auto flex items-center justify-center border border-emerald-500/40">
-                <CheckCircle2 size={32} />
-              </div>
-              <div>
-                <h2 className="text-2xl font-bold text-white tracking-tight">Workspace created</h2>
-                <p className="text-sm text-white/70 max-w-md mx-auto mt-1.5">
-                  Welcome <strong className="text-white">{onboardingSuccess.fullName}</strong>. Add your first verified store from the map before using inventory, dispatch, or optimisation workflows.
+          <AnimatePresence mode="wait" initial={false}>
+            {created ? (
+              <motion.div key="created" {...fade}>
+                <p className="eyebrow">Workspace created</p>
+                <h1 className="mt-2 font-sign text-6xl font-black uppercase leading-[0.88]">You’re in, {created.fullName.split(' ')[0]}.</h1>
+                <p className="mt-4 text-[15px] leading-relaxed text-muted-foreground">
+                  Add your first store and import its batches with Import in the top bar. Tonight’s queue fills from there.
                 </p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-white/[0.04] border border-white/10 text-xs font-mono text-left max-w-md mx-auto space-y-2.5">
-                <div className="flex justify-between items-center text-white/70">
-                  <span>Store status:</span>
-                  <span className="text-amber-400 font-bold">No store registered yet</span>
-                </div>
-                <div className="flex justify-between items-center text-white/70">
-                  <span>Assigned Operational Lens:</span>
-                  <span className="text-[#00F0FF] font-bold uppercase">{onboardingSuccess.role}</span>
-                </div>
-                <div className="flex justify-between items-center text-white/70">
-                  <span>Organization:</span>
-                  <span className="text-white/90">{onboardingSuccess.organization}</span>
-                </div>
-              </div>
-
-              <button
-                onClick={() => navigate(onboardingSuccess.targetRoute, { replace: true })}
-                className="w-full max-w-md mx-auto py-3.5 rounded-xl bg-gradient-to-r from-[#FF9F1C] to-[#FFB703] text-black font-bold text-sm tracking-wide shadow-lg shadow-[#FF9F1C]/25 flex items-center justify-center gap-2 hover:brightness-110 transition-all cursor-pointer"
-              >
-                  <span>Open workspace and add a store</span>
-                <ArrowRight size={16} />
-              </button>
-            </div>
-          )}
-
-          {/* STANDARD SIGN IN / REGISTER FORM */}
-          {!onboardingSuccess && authMode !== 'demo' && (
-            <div className="auth-form-wrapper">
-              <div className="auth-form-header">
-                <h2>
-                  {authMode === 'login' ? 'Sign In to DarkStori' : 'Provision Enterprise DarkStori Hub'}
-                </h2>
-                <p>
-                  {authMode === 'login'
-                    ? 'Enter your credentials to access your dark store operations shift.'
-                    : 'Create a workspace first, then register each physical store from an operator-selected location.'}
+                <dl className="mt-8 divide-y divide-foreground/15 border-y border-foreground/15 font-mono text-[13px]">
+                  <div className="flex justify-between py-3"><dt className="text-muted-foreground">Organisation</dt><dd className="truncate">{created.organization}</dd></div>
+                  <div className="flex justify-between py-3"><dt className="text-muted-foreground">Stores</dt><dd>None yet</dd></div>
+                </dl>
+                <Button variant="primary" size="lg" className="mt-8 w-full" onClick={() => navigate(HOME, { replace: true })}>
+                  Open tonight’s queue <ArrowRight size={16} />
+                </Button>
+              </motion.div>
+            ) : mode === 'demo' ? (
+              <motion.div key="demo" {...fade}>
+                <p className="eyebrow">Local sandbox</p>
+                <h1 className="mt-2 font-sign text-6xl font-black uppercase leading-[0.88]">Try it on sample stores</h1>
+                <p className="mt-4 text-[15px] leading-relaxed text-muted-foreground">
+                  Signs you in as a store manager on two generated Bangalore stores in this machine’s database. Off in production builds.
                 </p>
-              </div>
+                {errors.submit && <ErrorBanner message={errors.submit} />}
+                <Button variant="sticker" size="lg" className="mt-8 w-full" onClick={launchSandbox} disabled={launching}>
+                  {launching ? <><Loader2 size={16} className="animate-spin" /> Starting…</> : <>Open the sandbox queue <ArrowRight size={16} /></>}
+                </Button>
+                <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground"><Pill tone="amber">Sample data</Pill> Every figure in the sandbox is generated.</p>
+              </motion.div>
+            ) : (
+              <motion.div key={mode} {...fade}>
+                <h1 className="font-sign text-[4.25rem] font-black uppercase leading-[0.86]">
+                  {mode === 'login' ? 'Welcome back' : 'New workspace'}
+                </h1>
+                <p className="mt-3 text-[15px] text-muted-foreground">
+                  {mode === 'login' ? 'Tonight’s queue is where you left it.' : 'Create it now; add each store and its stock after.'}
+                </p>
 
-              {errors.submit && (
-                <div className="auth-error-banner">
-                  <AlertCircle size={16} />
-                  <span>{errors.submit}</span>
-                </div>
-              )}
+                {errors.submit && <ErrorBanner message={errors.submit} />}
 
-              <form onSubmit={handleSubmit} className="auth-form-fields">
-                {authMode === 'register' && (
-                  <>
-                    {/* SECTION 1: OPERATOR IDENTITY */}
-                    <div className="text-[11px] font-mono uppercase tracking-wider text-amber-400/90 font-bold mb-1">
-                      1. Operator & Organization
+                <form onSubmit={handleSubmit} noValidate className="mt-8 space-y-5">
+                  {mode === 'register' && (
+                    <div className="grid gap-5 sm:grid-cols-2">
+                      <Field label="Your name" error={errors.fullName}>
+                        <input className={inputClass} autoComplete="name" placeholder="Priya Sharma" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+                      </Field>
+                      <Field label="Company" error={errors.organization}>
+                        <input className={inputClass} autoComplete="organization" placeholder="Northwind Grocers" value={organization} onChange={(e) => setOrganization(e.target.value)} />
+                      </Field>
                     </div>
-                    <div className="input-group-row">
-                      <div className="input-wrap">
-                        <label>Full Name</label>
-                        <div className="input-with-icon">
-                          <User size={16} className="field-icon" />
-                          <input
-                            type="text"
-                            placeholder="e.g. Aaditya Uniyal"
-                            value={fullName}
-                            onChange={(e) => setFullName(e.target.value)}
-                          />
-                        </div>
-                        {errors.fullName && <span className="field-error">{errors.fullName}</span>}
-                      </div>
+                  )}
 
-                      <div className="input-wrap">
-                        <label>Company / Brand Name</label>
-                        <div className="input-with-icon">
-                          <Building2 size={16} className="field-icon" />
-                          <input
-                            type="text"
-                            placeholder="e.g. Zepto Express Hubs"
-                            value={organization}
-                            onChange={(e) => setOrganization(e.target.value)}
-                          />
-                        </div>
-                        {errors.organization && <span className="field-error">{errors.organization}</span>}
-                      </div>
-                    </div>
+                  <Field label="Work email" error={errors.email}>
+                    <input className={inputClass} type="email" autoComplete="email" placeholder="you@company.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+                  </Field>
 
-                    {/* SECTION 2: WORKSPACE ROLE */}
-                    <div className="text-[11px] font-mono uppercase tracking-wider text-amber-400/90 font-bold mt-3 mb-1">
-                      2. Workspace role
-                    </div>
-                    <div className="input-group-row">
-                      <div className="input-wrap">
-                        <label>Operational lens</label>
-                        <select
-                          value={selectedRole}
-                          onChange={(e) => setSelectedRole(e.target.value)}
-                          className="w-full bg-[#0a0f18] border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-[#F59E0B]"
-                        >
-                          <option value="executive">Executive — expansion and economics</option>
-                          <option value="store-gm">Store GM — floor and inventory</option>
-                          <option value="fleet-commander">Fleet commander — dispatch</option>
-                        </select>
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                {/* SECTION 3: CREDENTIALS */}
-                {authMode === 'register' && (
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-amber-400/90 font-bold mt-3 mb-1">
-                    3. Access credentials
-                  </div>
-                )}
-
-                <div className="input-wrap">
-                  <label>Work Email</label>
-                  <div className="input-with-icon">
-                    <Mail size={16} className="field-icon" />
+                  <Field label="Password" error={errors.password} hint={mode === 'register' ? 'At least 8 characters, with a capital letter and a digit.' : null}>
                     <input
-                      type="email"
-                      placeholder="operator@darkstori.com"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                    />
-                  </div>
-                  {errors.email && <span className="field-error">{errors.email}</span>}
-                </div>
-
-                <div className="input-wrap">
-                  <label>Password</label>
-                  <div className="input-with-icon">
-                    <Lock size={16} className="field-icon" />
-                    <input
+                      className={inputClass}
                       type={showPassword ? 'text' : 'password'}
-                      placeholder={authMode === 'register' ? 'Min 8 chars, 1 uppercase, 1 digit' : '••••••••••••'}
+                      autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                      placeholder={mode === 'login' ? 'Your password' : 'Choose a password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                     />
-                    <button
-                      type="button"
-                      className="toggle-password"
-                      onClick={() => setShowPassword(!showPassword)}
-                    >
+                    <button type="button" onClick={() => setShowPassword((v) => !v)} className="shrink-0 text-muted-foreground hover:text-foreground" aria-label={showPassword ? 'Hide password' : 'Show password'}>
                       {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                     </button>
-                  </div>
-                  {errors.password && <span className="field-error">{errors.password}</span>}
-                  {authMode === 'register' && (
-                    <span className="text-[10px] text-white/40 mt-1 block">
-                      Requirement: At least 8 characters with 1 uppercase letter and 1 digit.
-                    </span>
-                  )}
-                </div>
+                  </Field>
 
-                <button
-                  type="submit"
-                  disabled={authMutation.isPending}
-                  className="auth-submit-btn cursor-pointer mt-4"
-                >
-                  {authMutation.isPending ? (
-                    <span className="flex items-center justify-center gap-2">
-                      <Loader2 size={16} className="animate-spin" />
-                      Provisioning on Neon PostgreSQL...
-                    </span>
-                  ) : (
-                    <span>
-                      {authMode === 'login' ? 'Sign In to DarkStori' : 'Register Workspace & Launch'}
-                    </span>
-                  )}
-                </button>
-              </form>
-            </div>
-          )}
-
-          {/* FAST-PASS ROLES MODE */}
-          {sandboxEnabled && !onboardingSuccess && authMode === 'demo' && (
-            <div className="p-6 space-y-4">
-              <div className="text-center mb-6">
-                <h3 className="text-lg font-bold text-white tracking-tight">Local fixture sandbox</h3>
-                <p className="text-xs text-white/60 mt-1">
-                  Uses generated identities and fixture context for local UI development; it is not live operational telemetry.
-                </p>
-              </div>
-
-              <div className="space-y-3">
-                {UNIFIED_PERSONAS.map((persona) => {
-                  const Icon = persona.icon;
-                  return (
-                    <div
-                      key={persona.id}
-                      onClick={() => handleLaunchPersona(persona)}
-                      className="p-4 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/10 hover:border-white/20 transition-all cursor-pointer flex items-center justify-between group"
-                    >
-                      <div className="flex items-center gap-3.5">
-                        <div
-                          className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-                          style={{ backgroundColor: `${persona.accentColor}20`, color: persona.accentColor }}
-                        >
-                          <Icon size={20} />
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-xs text-white group-hover:text-amber-400 transition-colors">
-                              {persona.title}
-                            </span>
-                            <span
-                              className="px-2 py-0.5 rounded text-[10px] font-mono"
-                              style={{ backgroundColor: `${persona.accentColor}15`, color: persona.accentColor }}
-                            >
-                              {persona.city}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-white/50 mt-0.5 max-w-md line-clamp-1">
-                            {persona.description}
-                          </p>
-                        </div>
+                  {mode === 'register' && (
+                    <fieldset>
+                      <legend className="eyebrow mb-2 !text-foreground">Your role</legend>
+                      <div className="grid grid-cols-2 border border-foreground/25">
+                        {ROLES.map((r) => (
+                          <button
+                            key={r.value}
+                            type="button"
+                            onClick={() => setRole(r.value)}
+                            aria-pressed={role === r.value}
+                            className={`px-3 py-3 text-sm font-medium transition-colors [&:not(:first-child)]:border-l [&:not(:first-child)]:border-foreground/25 ${role === r.value ? 'bg-foreground text-background' : 'hover:bg-foreground/[0.05]'}`}
+                          >
+                            {r.label}
+                          </button>
+                        ))}
                       </div>
-                      <ArrowRight size={16} className="text-white/40 group-hover:text-white transition-all transform group-hover:translate-x-1" />
-                    </div>
-                  );
-                })}
-              </div>
+                    </fieldset>
+                  )}
 
-              <div className="pt-4 text-center">
-                <button
-                  onClick={() => setAuthMode('login')}
-                  className="text-xs text-white/50 hover:text-white underline transition-colors cursor-pointer"
-                >
-                  Return to email / password sign in
-                </button>
-              </div>
-            </div>
-          )}
-        </motion.div>
-      </div>
+                  <Button type="submit" variant="primary" size="lg" className="!mt-8 w-full" disabled={authMutation.isPending}>
+                    {authMutation.isPending
+                      ? <><Loader2 size={16} className="animate-spin" /> {mode === 'login' ? 'Signing in…' : 'Creating workspace…'}</>
+                      : <>{mode === 'login' ? 'Sign in' : 'Create workspace'} <ArrowRight size={16} /></>}
+                  </Button>
+                </form>
+
+                <p className="mt-6 text-sm text-muted-foreground">
+                  {mode === 'login' ? 'New to Darkstori? ' : 'Already have a workspace? '}
+                  <button type="button" onClick={() => switchMode(mode === 'login' ? 'register' : 'login')} className="font-semibold text-foreground underline underline-offset-4 hover:bg-sticker-400 hover:text-ink-950">
+                    {mode === 'login' ? 'Create one' : 'Sign in'}
+                  </button>
+                </p>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function ErrorBanner({ message }) {
+  return (
+    <div role="alert" className="mt-6 flex items-start gap-2.5 border border-coral-500 bg-coral-500/10 px-3.5 py-3 text-sm text-coral-700 dark:text-coral-300">
+      <AlertCircle size={16} className="mt-0.5 shrink-0" />
+      <span>{message}</span>
     </div>
   );
 }

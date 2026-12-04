@@ -1,6 +1,6 @@
 """Production markdown rule: recorded freshness -> discount.
 
-Pure and dependency-free so the API (decision loop, resilience routes) and the
+Pure and dependency-free so the API (decision loop) and the
 offline policy simulator (``backend/ml/markdown_policy_sim.py``) share one
 definition. Changing it changes both.
 """

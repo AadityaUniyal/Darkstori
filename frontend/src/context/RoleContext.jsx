@@ -74,7 +74,7 @@ export function RoleProvider({ children }) {
     if (typeof document !== 'undefined') {
       document.documentElement.setAttribute('data-role', newRole);
     }
-    window.dispatchEvent(new CustomEvent('darkstor:role-change', { detail: { role: newRole } }));
+    window.dispatchEvent(new CustomEvent('darkstori:role-change', { detail: { role: newRole } }));
   }, []);
 
   const toggleFirstTimeUserMode = useCallback(() => {
@@ -105,8 +105,8 @@ export function RoleProvider({ children }) {
         }
       }
     };
-    window.addEventListener('darkstor:role-change', handleExternalChange);
-    return () => window.removeEventListener('darkstor:role-change', handleExternalChange);
+    window.addEventListener('darkstori:role-change', handleExternalChange);
+    return () => window.removeEventListener('darkstori:role-change', handleExternalChange);
   }, [activeRole]);
 
   const currentRoleConfig = useMemo(() => ROLE_CONFIGS[activeRole] || ROLE_CONFIGS[OPERATIONAL_ROLES.EXECUTIVE], [activeRole]);

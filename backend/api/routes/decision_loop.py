@@ -122,24 +122,29 @@ def _plan_inputs(batch: ProductBatch, store: DarkStore, now: datetime, demand) -
 
 
 async def _demand_estimates(db: AsyncSession, pairs: set[tuple[int, str]]) -> dict:
-    """Recent full-price depletion rate per (store, product) from WMS stock decreases."""
+    """Recent sales rate per (store, product) from SOLD movements in the stock ledger.
+
+    Write-offs and count corrections are stock leaving the shelf without a
+    buyer, so they are excluded: counting them would overstate demand.
+    """
     if not pairs:
         return {}
-    now = outbox.utcnow()  # stock_ledger.created_at is a naive UTC server timestamp
+    now = outbox.utcnow()  # ledger times are naive UTC
     since = now - timedelta(days=markdown_policy.VELOCITY_WINDOW_DAYS)
-    is_depletion = and_(StockLedger.reason == "WMS_SYNC_ADJUSTMENT", StockLedger.quantity_changed < 0)
+    is_depletion = and_(StockLedger.event_type == "SOLD", StockLedger.quantity_changed < 0)
+    moved_at = func.coalesce(StockLedger.occurred_at, StockLedger.created_at)
     rows = (await db.execute(
         select(
             StockLedger.store_id,
             StockLedger.sku_name,
             func.sum(case((is_depletion, -StockLedger.quantity_changed), else_=0)),
             func.sum(case((is_depletion, 1), else_=0)),
-            func.min(StockLedger.created_at),
+            func.min(moved_at),
         )
         .where(
             StockLedger.store_id.in_({store_id for store_id, _ in pairs}),
             StockLedger.sku_name.in_({name for _, name in pairs}),
-            StockLedger.created_at >= since,
+            moved_at >= since,
         )
         .group_by(StockLedger.store_id, StockLedger.sku_name)
     )).all()
@@ -479,8 +484,13 @@ async def apply_recommendation(
             db.add(StockLedger(
                 organization_id=store.organization_id,
                 store_id=store.id,
+                batch_id=batch.id,
                 sku_name=batch.product_name,
                 quantity_changed=variance,
+                event_type="ADJUSTED",
+                unit_price=batch.current_price,
+                source="floor_count",
+                occurred_at=outbox.utcnow(),
                 # stock_ledger.reason is VARCHAR(50); PostgreSQL rejects longer values.
                 reason=f"SHRINKAGE_DAMAGE_ADJUSTMENT: {body.shrinkage_reason or 'Floor count discrepancy'}"[:50],
             ))

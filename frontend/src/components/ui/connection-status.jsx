@@ -2,18 +2,20 @@ import * as React from "react"
 import { cn } from "../../lib/utils"
 import { useSocketStore } from "../../stores/socketStore"
 
+// Status as a small square lamp: fresh when live, amber while reconnecting,
+// hollow when off. Colour carries meaning only here.
 const statusConfig = {
   connected: {
-    color: "bg-emerald-500",
-    text: "Connected to live stream",
+    lamp: "bg-fresh border-fresh",
+    text: "Live updates connected",
   },
   reconnecting: {
-    color: "bg-amber-500",
-    text: "Reconnecting...",
+    lamp: "bg-amber-400 border-amber-500",
+    text: "Reconnecting…",
   },
   disconnected: {
-    color: "bg-rose-500",
-    text: "Standby (Telemetry Buffer)",
+    lamp: "bg-transparent border-muted-foreground",
+    text: "Live updates off: refresh to see changes",
   },
 }
 
@@ -23,20 +25,17 @@ export function ConnectionStatus({ status, className }) {
   const config = statusConfig[currentStatus] || statusConfig.disconnected
 
   return (
-    <div className={cn("group relative flex items-center justify-center cursor-pointer px-1.5 py-1", className)} title={config.text}>
-      <span className="relative flex h-2.5 w-2.5">
-        {currentStatus === "connected" && (
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-        )}
-        <span className={cn("relative inline-flex rounded-full h-2.5 w-2.5", config.color, {
-          "animate-pulse": currentStatus === "reconnecting"
-        })} />
-      </span>
-      
-      {/* Tooltip */}
-      <div className="absolute top-full mt-2 hidden w-max rounded-md bg-card border border-border px-2.5 py-1 text-xs text-foreground shadow-lg group-hover:block z-50 pointer-events-none">
-        <div className="flex items-center gap-1.5 font-mono text-[11px]">
-          <span className={cn("inline-block w-1.5 h-1.5 rounded-full", config.color)}></span>
+    <div
+      className={cn("group relative flex h-9 items-center justify-center px-2", className)}
+      title={config.text}
+      role="status"
+      aria-label={config.text}
+    >
+      <span className={cn("block h-2 w-2 border", config.lamp, { "animate-pulse": currentStatus === "reconnecting" })} />
+
+      <div className="pointer-events-none absolute right-0 top-full z-[60] mt-1 hidden w-max border border-foreground bg-popover px-2.5 py-1.5 shadow-label-sm group-hover:block">
+        <div className="flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-foreground">
+          <span className={cn("inline-block h-1.5 w-1.5 border", config.lamp)} />
           {config.text}
         </div>
       </div>

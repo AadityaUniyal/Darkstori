@@ -33,7 +33,10 @@ export function CityProvider({ children }) {
         if (mounted && names.length > 0) {
           setCitiesError(false);
           setCities(names);
-          if (!localStorage.getItem('darkstori_selected_city') && !localStorage.getItem('darkstor_selected_city')) {
+          // A stored value that is not a known city (e.g. an old persona label
+          // such as "HSR Layout & Indiranagar") would filter every page to nothing.
+          const stored = localStorage.getItem('darkstori_selected_city') || localStorage.getItem('darkstor_selected_city');
+          if (!stored || !names.includes(stored)) {
             const defaultCity = names.includes('Bangalore') ? 'Bangalore' : names[0];
             setSelectedCity(defaultCity);
           }

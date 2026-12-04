@@ -39,9 +39,6 @@ UNSCOPED_PATH_PREFIXES = (
     "/api/v1/auth/",
     # HMAC-verified; the handler binds the verified organization itself.
     "/api/v1/ingestion/storefront/webhook/receive",
-    # Public QR quality-passport lookup: the unguessable QR value is the
-    # capability, so it intentionally resolves across organizations.
-    "/api/v1/vision-pack/passport/",
 )
 
 

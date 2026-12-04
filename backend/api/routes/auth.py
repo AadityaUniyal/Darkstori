@@ -1,5 +1,6 @@
 """Authentication routes — real DB-backed login/register with refresh token rotation."""
 
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks, Request
@@ -252,6 +253,57 @@ async def login(credentials: UserLogin, request: Request, db: AsyncSession = Dep
     return await _make_token(user, db)
 
 
+PUBLIC_SANDBOX_EMAIL = "sandbox" + DEMO_EMAIL_DOMAIN
+SANDBOX_MAX_AGE = timedelta(hours=20)
+
+
+async def _refresh_public_sandbox(db: AsyncSession) -> None:
+    """Rebuild the shared sandbox stores when their batches are about a day old."""
+    from sqlalchemy import func
+    from backend.database.models.models import DarkStore, ProductBatch
+    from backend.pipelines.seed_decision_sandbox import seed as seed_sandbox
+
+    newest = await db.scalar(
+        select(func.max(ProductBatch.arrival_time))
+        .join(DarkStore, ProductBatch.store_id == DarkStore.id)
+        .where(DarkStore.organization_id.is_(None), DarkStore.source == "sandbox_seed")
+    )
+    # Seeded batches "arrived" 24 h before the seed ran.
+    if newest is not None and datetime.now() - (newest + timedelta(hours=24)) < SANDBOX_MAX_AGE:
+        return
+    try:
+        logger.info("Public sandbox is stale or empty; reseeding: %s", await seed_sandbox())
+    except Exception as exc:  # a concurrent visitor may be reseeding; their data is fresh
+        logger.warning(f"Sandbox reseed skipped: {exc}")
+
+
+async def _public_sandbox_login(request: Request, db: AsyncSession) -> dict:
+    """Sign a visitor into the shared sandbox as its single store-manager persona."""
+    await _refresh_public_sandbox(db)
+    user = await db.scalar(select(User).where(User.email == PUBLIC_SANDBOX_EMAIL))
+    if user is not None and user.organization_id is not None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not a demo account")
+    if user is None:
+        user = User(
+            email=PUBLIC_SANDBOX_EMAIL,
+            username="sandbox",
+            full_name="Sandbox store manager",
+            hashed_password=hash_password(secrets.token_urlsafe(32)),  # never used to sign in
+            role="store-gm",
+            is_active=True,
+        )
+        db.add(user)
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            user = await db.scalar(select(User).where(User.email == PUBLIC_SANDBOX_EMAIL))
+        else:
+            await db.refresh(user)
+    await log_audit_action(db, "USER_SANDBOX_LOGIN", request=request, user_id=int(user.id))
+    return await _make_token(user, db)
+
+
 @router.post("/demo-login", response_model=Token)
 async def demo_login(
     request: Request,
@@ -266,6 +318,8 @@ async def demo_login(
     """
     environment = settings.ENVIRONMENT.strip().lower()
     allow_demo = settings.ALLOW_DEMO_LOGIN and environment in {"development", "testing", "test"}
+    if settings.PUBLIC_SANDBOX and not allow_demo:
+        return await _public_sandbox_login(request, db)
     if not allow_demo:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Demo login is unavailable")
     req = req or DemoLoginRequest()
@@ -507,8 +561,12 @@ async def forgot_password(
     cache_key = f"reset_token:{reset_token}"
     await cache.set(cache_key, str(user.email), ttl=15 * 60)
 
-    # Log reset instructions (in production, this would send an email via SMTP/Resend)
-    logger.info(f"[AUTH] Password reset requested for {body.email}. Token: {reset_token}")
+    # No reset email is sent yet. A reset token is a bearer credential, so it is
+    # only written to the log on a local development server, never elsewhere.
+    if settings.ENVIRONMENT.strip().lower() == "development":
+        logger.info(f"[AUTH] Password reset requested (development). Token: {reset_token}")
+    else:
+        logger.info("[AUTH] Password reset requested; token issued (not logged).")
     return {"message": "If this email exists, instructions have been sent."}
 
 

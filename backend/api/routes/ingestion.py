@@ -22,6 +22,7 @@ from backend.core.config import settings
 from backend.core.security import require_roles
 from backend.database.connection import get_db
 from backend.database.models.models import AuditLog, DarkStore, OrderEvent, ProductBatch, StockLedger, User
+from backend.services import catalog_webhook, stock_ledger
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -107,7 +108,13 @@ class OrderEventIn(BaseModel):
 
 
 class BatchSyncIn(BaseModel):
-    """One WMS/POS product batch record for expiry, stock level, and freshness tracking."""
+    """A stock snapshot for one product batch from a WMS, POS or CSV export.
+
+    ``quantity`` is the units on hand now; the ledger records the difference.
+    ``event_id`` (the source's own id for this record) makes retries safe and
+    ``occurred_at`` lets late or replayed snapshots be ignored. ``movement``
+    says what a change was; without it a decrease is treated as a sale.
+    """
 
     source: str = Field(min_length=2, max_length=80, description="Upstream WMS/POS identifier")
     batch_code: str = Field(min_length=1, max_length=100, description="Unique batch SKU or barcode")
@@ -120,11 +127,24 @@ class BatchSyncIn(BaseModel):
     expiry_time: datetime
     freshness_score: float | None = Field(default=1.0, ge=0.0, le=1.0)
     decay_rate_per_hour: float | None = Field(default=0.02, ge=0.0)
+    event_id: str | None = Field(default=None, min_length=1, max_length=120)
+    occurred_at: datetime | None = None
+    movement: Literal["received", "sold", "written_off", "adjusted"] | None = None
 
     @field_validator("source", "batch_code", "product_name", "category")
     @classmethod
     def normalize_strings(cls, value: str) -> str:
         return value.strip()
+
+
+INGEST_ROLES = ("admin", "regional_head", "store-gm", "store_gm", "gm")
+
+
+def _organization_id(payload: dict) -> int:
+    raw_org = payload.get("org_id") or payload.get("organization_id")
+    if not str(raw_org or "").isdigit() or int(raw_org) <= 0:
+        raise HTTPException(status_code=403, detail="An organization-scoped account is required")
+    return int(raw_org)
 
 
 async def _user_id_if_present(db: AsyncSession, payload: dict) -> int | None:
@@ -136,18 +156,24 @@ async def _user_id_if_present(db: AsyncSession, payload: dict) -> int | None:
     return user_id if exists else None
 
 
+def _valid_request_key(key: str | None) -> str | None:
+    if key is None:
+        return None
+    key = key.strip()
+    if not 1 <= len(key) <= 200:
+        raise HTTPException(status_code=422, detail="Idempotency-Key must be 1-200 characters")
+    return key
+
+
 @router.post("/orders", status_code=status.HTTP_201_CREATED)
 async def ingest_order_event(
     event: OrderEventIn,
     response: Response,
     db: AsyncSession = Depends(get_db),
-    payload: dict = Depends(require_roles("admin", "regional_head", "store-gm", "store_gm", "gm")),
+    payload: dict = Depends(require_roles(*INGEST_ROLES)),
 ):
     """Persist a source-attributed order event without accepting benchmark data."""
-    raw_org = payload.get("org_id") or payload.get("organization_id")
-    if not str(raw_org or "").isdigit() or int(raw_org) <= 0:
-        raise HTTPException(status_code=403, detail="An organization-scoped account is required")
-    organization_id = int(raw_org)
+    organization_id = _organization_id(payload)
 
     store = await db.scalar(
         select(DarkStore).where(DarkStore.id == event.store_id, DarkStore.organization_id == organization_id)
@@ -185,17 +211,32 @@ async def ingest_order_event(
     return {"id": record.id, "status": "accepted", "received_at": record.received_at}
 
 
-@router.post("/inventory/batches", status_code=status.HTTP_200_OK)
-async def sync_inventory_batch(
-    item: BatchSyncIn,
-    db: AsyncSession = Depends(get_db),
-    payload: dict = Depends(require_roles("admin", "regional_head", "store-gm", "store_gm", "gm")),
-):
-    """Synchronize a single inventory batch from an authoritative WMS or POS system."""
-    raw_org = payload.get("org_id") or payload.get("organization_id")
-    if not str(raw_org or "").isdigit() or int(raw_org) <= 0:
-        raise HTTPException(status_code=403, detail="An organization-scoped account is required")
-    organization_id = int(raw_org)
+def _batch_result(batch: ProductBatch, item: BatchSyncIn, status_: str, now: datetime, moved: StockLedger | None) -> dict:
+    hours_left = max(0.0, round((batch.expiry_time - now).total_seconds() / 3600.0, 1))
+    return {
+        "id": batch.id,
+        "batch_code": item.batch_code,
+        "status": status_,
+        "quantity": batch.quantity,
+        "current_price": batch.current_price,
+        "hours_to_expiry": hours_left,
+        "freshness_score": batch.freshness_score,
+        "movement": None if moved is None else {"type": moved.event_type, "quantity": moved.quantity_changed},
+        "synced_at": now.isoformat(),
+    }
+
+
+async def _apply_snapshot(
+    db: AsyncSession, item: BatchSyncIn, organization_id: int, user_id: int | None, now: datetime,
+) -> dict:
+    """Apply one snapshot without committing: projection, movement and audit row together."""
+    key = digest = None
+    if item.event_id:
+        key = f"event:{item.event_id}"
+        digest = stock_ledger.payload_hash(item.model_dump(mode="json"))
+        receipt = await stock_ledger.find_receipt(db, organization_id, item.source, key)
+        if receipt:
+            return stock_ledger.replay(receipt, digest)
 
     store = await db.scalar(
         select(DarkStore).where(DarkStore.id == item.store_id, DarkStore.organization_id == organization_id)
@@ -203,128 +244,181 @@ async def sync_inventory_batch(
     if not store:
         raise HTTPException(status_code=404, detail="Store not found in this workspace")
 
-    user_id = await _user_id_if_present(db, payload)
-    now = datetime.utcnow()
-
-    existing_batch = await db.scalar(
+    occurred_at = stock_ledger.naive_utc(item.occurred_at) or now
+    expiry_time = stock_ledger.naive_utc(item.expiry_time)
+    resolved_price = item.current_price if item.current_price is not None else item.base_price
+    batch = await db.scalar(
         select(ProductBatch).where(
             ProductBatch.store_id == item.store_id,
             ProductBatch.qr_code_hash == item.batch_code,
         )
     )
 
-    resolved_price = item.current_price if item.current_price is not None else item.base_price
-
-    if existing_batch:
-        qty_delta = item.quantity - (existing_batch.quantity or 0)
-        previous_qty = existing_batch.quantity
-        existing_batch.quantity = item.quantity
-        existing_batch.current_price = resolved_price
-        existing_batch.expiry_time = item.expiry_time
-        if item.freshness_score is not None:
-            existing_batch.freshness_score = item.freshness_score
-        if item.decay_rate_per_hour is not None:
-            existing_batch.decay_rate_per_hour = item.decay_rate_per_hour
-
-        if qty_delta != 0:
-            ledger_entry = StockLedger(
-                organization_id=organization_id,
-                store_id=store.id,
-                sku_name=item.product_name,
-                quantity_changed=qty_delta,
-                reason="WMS_SYNC_ADJUSTMENT",
+    moved = None
+    previous = None
+    if batch is None:
+        batch = ProductBatch(
+            organization_id=organization_id,
+            product_name=item.product_name,
+            category=item.category,
+            store_id=item.store_id,
+            quantity=item.quantity,
+            base_price=item.base_price,
+            current_price=resolved_price,
+            discount_rate=0.0,
+            freshness_score=item.freshness_score if item.freshness_score is not None else 1.0,
+            arrival_time=occurred_at,
+            expiry_time=expiry_time,
+            decay_rate_per_hour=item.decay_rate_per_hour or 0.02,
+            qr_code_hash=item.batch_code,
+            source_updated_at=occurred_at,
+        )
+        db.add(batch)
+        await db.flush()
+        if item.quantity:
+            moved = stock_ledger.movement(
+                batch=batch, organization_id=organization_id, delta=item.quantity,
+                event_type=stock_ledger.RECEIVED, source=item.source, occurred_at=occurred_at,
+                reason="WMS_INITIAL_RESTOCK",
             )
-            db.add(ledger_entry)
+        status_ = "created"
+    elif batch.source_updated_at and item.occurred_at and occurred_at <= batch.source_updated_at:
+        # Older than the snapshot already applied: keep the newer state.
+        status_ = "stale"
+    else:
+        previous = {"quantity": batch.quantity, "price": batch.current_price}
+        delta = item.quantity - (batch.quantity or 0)
+        if delta:
+            try:
+                event_type = stock_ledger.classify(delta, item.movement, created=False)
+            except stock_ledger.MovementMismatch as exc:
+                raise HTTPException(status_code=422, detail=f"{item.batch_code}: {exc}") from exc
+        batch.quantity = item.quantity
+        batch.current_price = resolved_price
+        batch.expiry_time = expiry_time
+        batch.source_updated_at = max(occurred_at, batch.source_updated_at or occurred_at)
+        if item.freshness_score is not None:
+            batch.freshness_score = item.freshness_score
+        if item.decay_rate_per_hour is not None:
+            batch.decay_rate_per_hour = item.decay_rate_per_hour
+        if delta:
+            moved = stock_ledger.movement(
+                batch=batch, organization_id=organization_id, delta=delta, event_type=event_type,
+                source=item.source, occurred_at=occurred_at, reason="WMS_SYNC_ADJUSTMENT",
+            )
+        status_ = "updated"
 
-        audit = AuditLog(
+    if moved is not None:
+        db.add(moved)
+    if status_ != "stale":
+        db.add(AuditLog(
             organization_id=organization_id,
             user_id=user_id,
-            action="WMS_BATCH_UPDATE",
+            action="WMS_BATCH_CREATE" if status_ == "created" else "WMS_BATCH_UPDATE",
             target_table="product_batches",
-            target_id=existing_batch.id,
-            previous_state={"quantity": previous_qty, "price": existing_batch.current_price},
-            new_state={"quantity": item.quantity, "price": resolved_price, "source": item.source},
-        )
-        db.add(audit)
-        await db.commit()
-        await db.refresh(existing_batch)
-
-        hours_left = max(0.0, round((existing_batch.expiry_time - now).total_seconds() / 3600.0, 1))
-        return {
-            "id": existing_batch.id,
-            "batch_code": item.batch_code,
-            "status": "updated",
-            "quantity": existing_batch.quantity,
-            "current_price": existing_batch.current_price,
-            "hours_to_expiry": hours_left,
-            "freshness_score": existing_batch.freshness_score,
-            "synced_at": now.isoformat(),
-        }
-
-    new_batch = ProductBatch(
-        product_name=item.product_name,
-        category=item.category,
-        store_id=item.store_id,
-        quantity=item.quantity,
-        base_price=item.base_price,
-        current_price=resolved_price,
-        discount_rate=0.0,
-        freshness_score=item.freshness_score if item.freshness_score is not None else 1.0,
-        arrival_time=now,
-        expiry_time=item.expiry_time,
-        decay_rate_per_hour=item.decay_rate_per_hour or 0.02,
-        qr_code_hash=item.batch_code,
-    )
-    db.add(new_batch)
+            target_id=batch.id,
+            previous_state=previous,
+            new_state={"quantity": item.quantity, "price": resolved_price, "source": item.source,
+                       "event_id": item.event_id},
+        ))
     await db.flush()
+    result = _batch_result(batch, item, status_, now, moved)
+    if key:
+        stock_ledger.record_receipt(db, organization_id, item.source, key, digest, result)
+    return result
 
-    ledger_entry = StockLedger(
-        organization_id=organization_id,
-        store_id=store.id,
-        sku_name=item.product_name,
-        quantity_changed=item.quantity,
-        reason="WMS_INITIAL_RESTOCK",
-    )
-    db.add(ledger_entry)
 
-    audit = AuditLog(
-        organization_id=organization_id,
-        user_id=user_id,
-        action="WMS_BATCH_CREATE",
-        target_table="product_batches",
-        target_id=new_batch.id,
-        previous_state=None,
-        new_state={"quantity": item.quantity, "price": resolved_price, "source": item.source},
-    )
-    db.add(audit)
-    await db.commit()
-    await db.refresh(new_batch)
+async def _commit_or_replay(db: AsyncSession, retry):
+    """Commit; if a concurrent retry won the unique receipt key, return its stored result."""
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        replayed = await retry()
+        if replayed is None:
+            raise HTTPException(status_code=409, detail="Conflicting concurrent stock update, retry")
+        return replayed
+    return None
 
-    hours_left = max(0.0, round((new_batch.expiry_time - now).total_seconds() / 3600.0, 1))
-    return {
-        "id": new_batch.id,
-        "batch_code": item.batch_code,
-        "status": "created",
-        "quantity": new_batch.quantity,
-        "current_price": new_batch.current_price,
-        "hours_to_expiry": hours_left,
-        "freshness_score": new_batch.freshness_score,
-        "synced_at": now.isoformat(),
-    }
+
+@router.post("/inventory/batches", status_code=status.HTTP_200_OK)
+async def sync_inventory_batch(
+    item: BatchSyncIn,
+    db: AsyncSession = Depends(get_db),
+    payload: dict = Depends(require_roles(*INGEST_ROLES)),
+):
+    """Apply one batch stock snapshot. Retrying with the same ``event_id`` changes nothing."""
+    organization_id = _organization_id(payload)
+    user_id = await _user_id_if_present(db, payload)
+    try:
+        result = await _apply_snapshot(db, item, organization_id, user_id, datetime.utcnow())
+    except stock_ledger.LedgerConflict as exc:
+        raise HTTPException(
+            status_code=409, detail=f"event_id {item.event_id} was already used for a different payload",
+        ) from exc
+    if result.get("replayed"):
+        return result
+
+    async def retry():
+        if not item.event_id:
+            return None
+        receipt = await stock_ledger.find_receipt(db, organization_id, item.source, f"event:{item.event_id}")
+        if receipt is None:
+            return None
+        return stock_ledger.replay(receipt, stock_ledger.payload_hash(item.model_dump(mode="json")))
+
+    return await _commit_or_replay(db, retry) or result
 
 
 @router.post("/inventory/batches/bulk", status_code=status.HTTP_200_OK)
 async def sync_inventory_batches_bulk(
     batches: List[BatchSyncIn],
     db: AsyncSession = Depends(get_db),
-    payload: dict = Depends(require_roles("admin", "regional_head", "store-gm", "store_gm", "gm")),
+    payload: dict = Depends(require_roles(*INGEST_ROLES)),
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
 ):
-    """Bulk ingestion of inventory batches from warehouse management systems."""
+    """Apply a file of batch snapshots in one transaction: every row lands or none does.
+
+    Send an ``Idempotency-Key`` (for example a hash of the file) so uploading
+    the same file twice returns the first result and writes nothing.
+    """
+    if len(batches) > 5000:
+        raise HTTPException(status_code=413, detail="At most 5000 batches per request")
+    organization_id = _organization_id(payload)
+    request_key = _valid_request_key(idempotency_key)
+    digest = stock_ledger.payload_hash([item.model_dump(mode="json") for item in batches])
+    if request_key:
+        receipt = await stock_ledger.find_receipt(db, organization_id, "bulk", request_key)
+        if receipt:
+            try:
+                return stock_ledger.replay(receipt, digest)
+            except stock_ledger.LedgerConflict as exc:
+                raise HTTPException(status_code=409, detail="Idempotency-Key was already used for a different file") from exc
+
+    user_id = await _user_id_if_present(db, payload)
+    now = datetime.utcnow()
     results = []
-    for item in batches:
-        res = await sync_inventory_batch(item=item, db=db, payload=payload)
-        results.append(res)
-    return {"total": len(results), "synced": results}
+    try:
+        for item in batches:
+            results.append(await _apply_snapshot(db, item, organization_id, user_id, now))
+    except stock_ledger.LedgerConflict as exc:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail=f"{exc} was already used for a different payload") from exc
+    except HTTPException:
+        await db.rollback()
+        raise
+
+    summary = {"total": len(results), "synced": results}
+    if request_key:
+        stock_ledger.record_receipt(db, organization_id, "bulk", request_key, digest, summary)
+
+    async def retry():
+        if not request_key:
+            return None
+        receipt = await stock_ledger.find_receipt(db, organization_id, "bulk", request_key)
+        return stock_ledger.replay(receipt, digest) if receipt else None
+
+    return await _commit_or_replay(db, retry) or summary
 
 
 class WebhookTestIn(BaseModel):
@@ -357,15 +451,18 @@ async def test_storefront_webhook(
         },
     }
 
-    raw_json = json.dumps(test_body, sort_keys=True)
-    secret = item.hmac_secret.encode("utf-8")
-    signature = hmac.new(secret, raw_json.encode("utf-8"), hashlib.sha256).hexdigest()
+    # Signed exactly as real outbox deliveries are (catalog_webhook.sign), so a
+    # receiver that verifies this test ping will also verify live price events.
+    body = catalog_webhook.canonical_body(test_body)
+    raw_json = body.decode("utf-8")
+    timestamp = str(int(now.replace(tzinfo=timezone.utc).timestamp()))
 
     headers = {
         "Content-Type": "application/json",
-        "X-Darkstor-Event": item.event_type,
-        "X-Darkstor-Signature": f"sha256={signature}",
-        "X-Darkstor-Timestamp": now.isoformat(),
+        "X-Darkstor-Event-Id": f"test-{timestamp}",
+        "X-Darkstor-Event-Type": item.event_type,
+        "X-Darkstor-Timestamp": timestamp,
+        "X-Darkstor-Signature": catalog_webhook.sign(body, timestamp, item.hmac_secret),
     }
 
     start_time = time.perf_counter()
@@ -409,7 +506,7 @@ async def test_storefront_webhook(
         "status_code": code,
         "target_url": item.webhook_url,
         "event_type": item.event_type,
-        "hmac_signature": f"sha256={signature}",
+        "hmac_signature": headers["X-Darkstor-Signature"],
         "latency_ms": latency_ms,
         "timestamp": now.isoformat(),
         "detail": detail,

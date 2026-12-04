@@ -19,7 +19,7 @@ describe('PolicyExplanation', () => {
     expect(screen.getByText('Inventory-aware plan')).toBeInTheDocument();
     expect(screen.getByText(/Freshness rule would suggest 71% off/)).toBeInTheDocument();
     expect(screen.getByText(/17.9 units left/)).toBeInTheDocument();
-    expect(screen.getByText(/from 6 stock\s+decreases over 48 h/)).toBeInTheDocument();
+    expect(screen.getByText(/from 6 recorded\s+sales over 48 h/)).toBeInTheDocument();
   });
 
   it('says why a plan store fell back to the freshness rule and shows no estimate', () => {

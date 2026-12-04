@@ -4,6 +4,21 @@ import asyncpg
 from backend.core.config import settings
 from backend.core.logger import logger
 
+
+def notification_tenant(event_data):
+    """Owning organization of a ``notify_table_change`` payload.
+
+    The trigger (alembic 004) sends ``{"table", "action", "data": row}``, so the
+    owner is ``data.organization_id``; a NULL owner means the demo workspace.
+    """
+    if not isinstance(event_data, dict):
+        return None
+    row = event_data.get("data")
+    if isinstance(row, dict) and row.get("organization_id") is not None:
+        return row["organization_id"]
+    return event_data.get("organization_id")
+
+
 async def start_realtime_listener(sio):
     """Listens for pg_notify events on 'darkstor_events' channel and forwards to Socket.IO."""
     logger.info("Starting real-time PostgreSQL database listener...")
@@ -29,8 +44,7 @@ async def start_realtime_listener(sio):
                     # Route to the owning organization's room; events without
                     # an owner belong to the unassigned demo workspace.
                     from backend.core.realtime import emit_to_tenant
-                    org_id = event_data.get("organization_id") if isinstance(event_data, dict) else None
-                    await emit_to_tenant(sio, "db_event", event_data, org_id)
+                    await emit_to_tenant(sio, "db_event", event_data, notification_tenant(event_data))
                 except Exception as e:
                     logger.error(f"Error handling notification payload: {e}")
 
@@ -58,39 +72,3 @@ async def start_realtime_listener(sio):
                 except Exception:
                     pass
             await asyncio.sleep(5)
-
-
-async def start_sqlite_polling_listener(sio, poll_interval=5):
-    """Fallback polling-based listener for SQLite (development mode)."""
-    logger.info("Starting SQLite polling-based listener (development fallback)...")
-    from backend.database.connection import get_async_session
-    from sqlalchemy import text
-    import time
-    
-    last_check = time.time()
-    
-    while True:
-        try:
-            async with get_async_session() as session:
-                # Check for recent orders (last poll_interval seconds)
-                result = await session.execute(
-                    text("SELECT COUNT(*) as cnt FROM orders_synthetic WHERE created_at > datetime('now', :interval)")
-                    .bindparams(interval=f'-{poll_interval} seconds')
-                )
-                row = result.first()
-                if row and row[0] > 0:
-                    from backend.core.realtime import emit_to_tenant
-                    # orders_synthetic rows are demo data: demo workspace only.
-                    await emit_to_tenant(sio, 'db_event', {
-                        'table': 'orders_synthetic',
-                        'operation': 'INSERT',
-                        'data': {'message': f'{row[0]} new order(s) detected'},
-                        'type': 'success'
-                    }, None)
-        except asyncio.CancelledError:
-            logger.info("SQLite polling listener cancelled")
-            break
-        except Exception as e:
-            logger.debug(f"SQLite polling check: {e}")
-        
-        await asyncio.sleep(poll_interval)

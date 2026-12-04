@@ -3,14 +3,10 @@ Extended Empirical Verification Tests for M2 Iteration 2 (Backend R1 & R2).
 Written by Challenger 1.
 """
 import asyncio
-import time
 import pytest
 import httpx
-from unittest.mock import patch
 
-from fastapi import FastAPI, Response
-from backend.core.circuit_breaker import CircuitBreaker, CircuitState, CircuitBreakerOpenException, circuit_breaker
-from backend.core.cache import cache
+from fastapi import FastAPI
 from backend.core.idempotency import IdempotencyMiddleware
 
 # Dummy FastAPI app for empirical testing
@@ -29,75 +25,6 @@ async def slow_mutation_route(payload: dict):
 @ext_app.post("/api/v1/unicode-mutation")
 async def unicode_mutation_route(payload: dict):
     return {"result": "success", "echo": payload}
-
-
-@pytest.mark.asyncio
-async def test_cb_call_sync_in_running_event_loop():
-    """Verify CircuitBreaker.call() executes synchronous function inside a running asyncio event loop."""
-    cb = CircuitBreaker(failure_threshold=3, recovery_timeout=10.0)
-
-    def sync_add(a, b):
-        return a + b
-
-    result = cb.call(sync_add, 10, 20)
-    assert result == 30
-    assert cb.state == CircuitState.CLOSED
-    assert cb.failure_count == 0
-
-
-def test_cb_call_sync_outside_event_loop():
-    """Verify CircuitBreaker.call() executes synchronous function outside any event loop."""
-    cb = CircuitBreaker(failure_threshold=3, recovery_timeout=10.0)
-
-    def sync_multiply(a, b):
-        return a * b
-
-    result = cb.call(sync_multiply, 6, 7)
-    assert result == 42
-    assert cb.state == CircuitState.CLOSED
-
-
-@pytest.mark.asyncio
-async def test_cb_call_async_in_running_event_loop():
-    """Verify CircuitBreaker.call() executes async coroutine function inside a running asyncio event loop."""
-    cb = CircuitBreaker(failure_threshold=3, recovery_timeout=10.0)
-
-    async def async_concat(s1, s2):
-        await asyncio.sleep(0.01)
-        return s1 + s2
-
-    result = cb.call(async_concat, "hello ", "world")
-    assert result == "hello world"
-    assert cb.state == CircuitState.CLOSED
-
-
-def test_cb_call_async_outside_event_loop():
-    """Verify CircuitBreaker.call() executes async coroutine function outside any running event loop."""
-    cb = CircuitBreaker(failure_threshold=3, recovery_timeout=10.0)
-
-    async def async_square(n):
-        await asyncio.sleep(0.01)
-        return n * n
-
-    result = cb.call(async_square, 9)
-    assert result == 81
-    assert cb.state == CircuitState.CLOSED
-
-
-@pytest.mark.asyncio
-async def test_cb_call_sync_returning_awaitable_in_running_loop():
-    """Verify CircuitBreaker.call() executes sync function returning an awaitable (coroutine object)."""
-    cb = CircuitBreaker(failure_threshold=3, recovery_timeout=10.0)
-
-    async def _inner_coro(val):
-        return val * 3
-
-    def sync_returning_coro(val):
-        return _inner_coro(val)
-
-    result = cb.call(sync_returning_coro, 11)
-    assert result == 33
-    assert cb.state == CircuitState.CLOSED
 
 
 @pytest.mark.asyncio

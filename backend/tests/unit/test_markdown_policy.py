@@ -92,7 +92,7 @@ async def _set_policy_and_history(store_id: int, product: str, policy: str, unit
         store.markdown_policy = policy
         for i in range(events):
             db.add(StockLedger(store_id=store_id, organization_id=store.organization_id, sku_name=product,
-                               quantity_changed=-units_per_event, reason="WMS_SYNC_ADJUSTMENT",
+                               quantity_changed=-units_per_event, reason="WMS_SYNC_ADJUSTMENT", event_type="SOLD",
                                created_at=now - timedelta(hours=48 - 8 * i)))
         await db.commit()
 

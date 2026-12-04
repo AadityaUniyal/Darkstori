@@ -5,25 +5,12 @@ Uses Pydantic BaseSettings for validation and type safety.
 """
 
 from pathlib import Path
-from typing import List, Union, Any
+from typing import List, Union
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings
 
-# Project paths
 PROJECT_ROOT = Path(__file__).parent.parent.parent
-DATA_DIR = PROJECT_ROOT / "data"
-RAW_DATA_DIR = DATA_DIR / "raw"
-PROCESSED_DATA_DIR = DATA_DIR / "processed"
-EXTERNAL_DATA_DIR = DATA_DIR / "external"
-MODELS_DIR = PROJECT_ROOT / "models"
-
-# Create directories if they don't exist
-for directory in [RAW_DATA_DIR, PROCESSED_DATA_DIR, EXTERNAL_DATA_DIR, MODELS_DIR]:
-    try:
-        directory.mkdir(parents=True, exist_ok=True)
-    except OSError:
-        pass
 
 
 class Settings(BaseSettings):
@@ -33,20 +20,13 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
 
     # API Settings
-    APP_NAME: str = "Darkstor — Hyperlocal Delivery Intelligence"
-    VERSION: str = "3.0.0"
+    APP_NAME: str = "DarkStori — Expiry Markdown Decisions"
     DEBUG: bool = False
     HOST: str = "0.0.0.0"
     PORT: int = 8000
 
-    # Optional rollout filter. Location search and the basemap are not limited
-    # to a static city list; configured operating markets come from the database.
+    # Optional list of operating cities, reported by the health endpoint.
     FOCUS_CITIES: List[str] = []
-
-    # Replace public OpenStreetMap endpoints with managed/self-hosted services
-    # before scaling location search or POI analysis.
-    GEOCODER_BASE_URL: str = "https://nominatim.openstreetmap.org"
-    OVERPASS_API_URL: str = "https://overpass-api.de/api/interpreter"
 
     # Database — must be set via environment variable
     DATABASE_URL: str = ""
@@ -62,7 +42,13 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     ENCRYPTION_KEY: str = ""
+    # Development only: seed the decision-loop sandbox into an empty database.
     SEED_DEMO_DATA: bool = False
+    # Public deployments: one shared, clearly labelled sandbox workspace that
+    # anyone can enter from the sign-in page. It signs in a single fixed
+    # store-manager persona (no other demo roles or emails) and the sample
+    # stores are rebuilt when their data is more than a day old.
+    PUBLIC_SANDBOX: bool = False
     # Used only by an explicitly configured upstream webhook integration.
     # It intentionally has no development default.
     INBOUND_WEBHOOK_SECRET: str = ""
@@ -86,58 +72,14 @@ class Settings(BaseSettings):
         "http://127.0.0.1:5173",
     ]
 
-    # External APIs
-    GOOGLE_MAPS_API_KEY: str = ""
-    GOOGLE_PLACES_API_KEY: str = ""
-    GOOGLE_GEOCODING_API_KEY: str = ""
-    GOOGLE_DISTANCE_MATRIX_API_KEY: str = ""
-    GOOGLE_API_DAILY_LIMIT: int = 40000
-
     # Rate Limiting
     RATE_LIMIT_PER_MINUTE: int = 60
 
-    # Cache
-    CACHE_TTL_SECONDS: int = 300  # 5 minutes
+    # Cache, idempotency keys and rate limiting
     REDIS_URL: str = "redis://localhost:6379/0"
 
-    # Celery Configuration
-    CELERY_BROKER_URL: str = "redis://localhost:6379/1"
-    CELERY_RESULT_BACKEND: str = "redis://localhost:6379/2"
-
-    # Monitoring
-    ENABLE_METRICS: bool = True
+    # Logging
     LOG_LEVEL: str = "INFO"
-
-    # Email Configuration
-    SMTP_HOST: str = "smtp.gmail.com"
-    SMTP_PORT: int = 587
-    SMTP_USER: str = ""
-    SMTP_PASSWORD: str = ""
-    ALERT_EMAIL: str = ""
-
-    # Scraping Configuration
-    SCRAPE_DELAY_SECONDS: int = 2
-    MAX_RETRIES: int = 3
-
-    # MLflow Configuration
-    MLFLOW_TRACKING_URI: str = "http://localhost:5000"
-    MLFLOW_ARTIFACT_LOCATION: str = "./mlruns"
-    MLFLOW_SERVER_HOST: str = "0.0.0.0"
-    MLFLOW_SERVER_PORT: int = 5000
-    MLFLOW_SERVER_WORKERS: int = 1
-    MLFLOW_ENABLE_TRACKING: bool = True
-    MLFLOW_START_SERVER_SUBPROCESS: bool = False
-
-    # Model Serving Configuration
-    MODEL_CACHE_TTL_SECONDS: int = 3600
-    MODEL_RELOAD_CHECK_INTERVAL: int = 60
-    DEFAULT_MODEL_NAME: str = "demand_forecasting_model"
-
-    # ML Monitoring Configuration
-    ENABLE_PERFORMANCE_MONITORING: bool = True
-    ENABLE_DRIFT_DETECTION: bool = True
-    DRIFT_CHECK_FREQUENCY_DAYS: int = 7
-    PERFORMANCE_ROLLING_WINDOWS: List[int] = [7, 30, 90]
 
     @field_validator("JWT_SECRET_KEY")
     @classmethod
@@ -213,14 +155,6 @@ class Settings(BaseSettings):
             ]
         return self
 
-    @field_validator("PERFORMANCE_ROLLING_WINDOWS", mode="before")
-    @classmethod
-    def validate_int_list_from_env(cls, v):
-        """Allow comma-separated int list values in environment variables."""
-        if isinstance(v, str):
-            return [int(x.strip()) for x in v.split(",") if x.strip()]
-        return v
-
     model_config = {
         "env_file": [str(PROJECT_ROOT / ".env"), ".env"],
         "case_sensitive": True,
@@ -230,80 +164,3 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
-
-
-# Platform Configuration
-PLATFORMS = {
-    "blinkit": {
-        "name": "Blinkit",
-        "url": "https://blinkit.com",
-        "app_id": "com.grofers.customerapp",
-        "color": "red",
-    },
-    "zepto": {
-        "name": "Zepto",
-        "url": "https://www.zeptonow.com",
-        "app_id": "com.zepto.app",
-        "color": "blue",
-    },
-    "instamart": {
-        "name": "Instamart",
-        "url": "https://www.swiggy.com/instamart",
-        "app_id": "in.swiggy.android",
-        "color": "orange",
-    },
-    "flipkart_minutes": {
-        "name": "Flipkart Minutes",
-        "url": "https://www.flipkart.com",
-        "app_id": "com.flipkart.android",
-        "color": "yellow",
-    },
-}
-
-# City Tier Classification
-METRO_CITIES = [
-    "Mumbai",
-    "Delhi",
-    "Bangalore",
-    "Hyderabad",
-    "Chennai",
-    "Kolkata",
-    "Pune",
-    "Ahmedabad",
-]
-TIER1_CITIES = [
-    "Jaipur",
-    "Lucknow",
-    "Kanpur",
-    "Nagpur",
-    "Indore",
-    "Thane",
-    "Bhopal",
-    "Visakhapatnam",
-    "Patna",
-    "Vadodara",
-]
-TIER2_CITIES = [
-    "Agra",
-    "Nashik",
-    "Faridabad",
-    "Meerut",
-    "Rajkot",
-    "Varanasi",
-    "Srinagar",
-    "Amritsar",
-    "Allahabad",
-    "Ranchi",
-]
-
-
-def get_city_tier(city: str) -> str:
-    """Determine city tier based on city name."""
-    if city in METRO_CITIES:
-        return "Metro"
-    elif city in TIER1_CITIES:
-        return "Tier1"
-    elif city in TIER2_CITIES:
-        return "Tier2"
-    else:
-        return "Tier3"

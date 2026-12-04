@@ -1,11 +1,10 @@
-import React, { useState, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { motion } from 'framer-motion';
-import {
-  UploadCloud, FileSpreadsheet, Download, CheckCircle2, AlertTriangle,
-  X, Loader2, Database
-} from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { UploadCloud, Download, CheckCircle2, AlertTriangle, X, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../services/api';
+import { Button } from './ui/page';
 
 const SAMPLE_TEMPLATES = {
   inventory: {
@@ -17,7 +16,20 @@ const SAMPLE_TEMPLATES = {
   },
 };
 
+/**
+ * SHA-256 of the file text, hex. Sent as the Idempotency-Key so uploading the
+ * same file twice writes nothing the second time.
+ */
+export async function fileKey(text) {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) return null;
+  const digest = await subtle.digest('SHA-256', new globalThis.TextEncoder().encode(text));
+  return `csv-${Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
 export default function UniversalDataImporter({ isOpen, onClose, onSuccess }) {
+  const queryClient = useQueryClient();
+  const [fileText, setFileText] = useState('');
   const [importType] = useState('inventory');
   const [isDragging, setIsDragging] = useState(false);
   const [parsedRows, setParsedRows] = useState([]);
@@ -88,6 +100,7 @@ export default function UniversalDataImporter({ isOpen, onClose, onSuccess }) {
     }
     const reader = new FileReader();
     reader.onload = (event) => {
+      setFileText(event.target.result);
       parseCSV(event.target.result);
     };
     reader.readAsText(file);
@@ -112,74 +125,80 @@ export default function UniversalDataImporter({ isOpen, onClose, onSuccess }) {
         base_price: parseFloat(r.base_price),
         current_price: parseFloat(r.current_price || r.base_price),
         expiry_time: r.expiry_time,
-        freshness_score: Number.isNaN(parseFloat(r.freshness_score)) ? 1.0 : parseFloat(r.freshness_score),
+        // A missing freshness reading stays missing: the queue blocks markdowns
+        // on unmeasured batches rather than assuming they are perfectly fresh.
+        freshness_score: Number.isNaN(parseFloat(r.freshness_score)) ? null : parseFloat(r.freshness_score),
         decay_rate_per_hour: 0.02
       }));
 
-      await api.syncInventoryBatchesBulk(payload);
-      toast.success(`Successfully imported ${payload.length} inventory batches.`);
+      const idempotencyKey = await fileKey(fileText);
+      const result = await api.syncInventoryBatchesBulk(payload, { idempotencyKey });
+      if (result?.replayed) {
+        toast.info('This file was already imported. Nothing was changed.');
+      } else {
+        toast.success(`Imported ${payload.length} inventory batch${payload.length === 1 ? '' : 'es'}.`);
+      }
+      queryClient.invalidateQueries({ queryKey: ['stock'] });
+      queryClient.invalidateQueries({ queryKey: ['decision-queue'] });
 
       if (onSuccess) onSuccess();
       onClose();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || "Import failed. Please check network and permissions.");
+      const detail = err?.response?.data?.detail;
+      toast.error(typeof detail === 'string' ? detail : 'Import failed. Check the file, your connection and your role.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const ready = parsedRows.length > 0 && validationErrors.length === 0;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-foreground/40 p-4" onClick={onClose}>
       <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.95 }}
-        className="w-full max-w-2xl bg-[#0F1420] border border-white/10 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="importer-title"
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.22, ease: [0.2, 0.9, 0.1, 1] }}
+        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden border border-foreground bg-background text-foreground shadow-label"
+        onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-white/10">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 grid place-items-center text-emerald-400">
-              <FileSpreadsheet size={20} />
-            </div>
-            <div>
-              <h3 className="font-bold text-base text-white">Universal Data Importer</h3>
-              <p className="text-xs text-slate-400">Direct operational ingest for SKUs and physical batch inventory</p>
-            </div>
+        <div className="flex items-start justify-between gap-3 border-b border-foreground px-5 py-4">
+          <div>
+            <p className="eyebrow">Import · batch inventory</p>
+            <h3 id="importer-title" className="mt-1 font-sign text-3xl font-extrabold uppercase leading-none">Load batches from CSV</h3>
+            <p className="mt-1.5 text-xs text-muted-foreground">Stock batches with expiry dates from your WMS or POS. batch_code identifies each batch so a file can be re-imported safely.</p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white grid place-items-center"
+            aria-label="Close importer"
+            className="grid h-8 w-8 shrink-0 place-items-center text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
           >
             <X size={16} />
           </button>
         </div>
 
-        {/* Content Body */}
-        <div className="p-5 overflow-y-auto space-y-5">
-          <div className="py-2.5 px-3 rounded-xl text-xs font-bold bg-emerald-500 text-black shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2">
-            <Database size={15} />
-            <span>Batch Stock Inventory (WMS / POS)</span>
-          </div>
-
-          {/* Template Download Prompt */}
-          <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-between">
+        <div className="space-y-5 overflow-y-auto p-5">
+          <div className="flex items-center justify-between gap-4 border border-foreground/15 bg-card px-4 py-3">
             <div>
-              <div className="text-xs font-semibold text-white">Need the official format?</div>
-              <div className="text-[11px] text-slate-400">Download the required columns, then add records exported from your WMS or POS.</div>
+              <p className="text-[13px] font-semibold">Need the column layout?</p>
+              <p className="mt-0.5 font-mono text-[10.5px] leading-relaxed text-muted-foreground">
+                {SAMPLE_TEMPLATES[importType].headers.trim().split(',').join(' · ')}
+              </p>
             </div>
-            <button
-              onClick={handleDownloadTemplate}
-              className="py-1.5 px-3 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold text-xs flex items-center gap-1.5 shrink-0"
-            >
-              <Download size={13} />
-              <span>Template</span>
-            </button>
+            <Button variant="secondary" size="sm" onClick={handleDownloadTemplate} className="shrink-0">
+              <Download size={13} /> Template
+            </Button>
           </div>
 
-          {/* Drag & Drop File Zone */}
           <div
+            role="button"
+            tabIndex={0}
             onClick={() => fileInputRef.current?.click()}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInputRef.current?.click(); } }}
             onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
             onDragLeave={() => setIsDragging(false)}
             onDrop={(e) => {
@@ -188,60 +207,51 @@ export default function UniversalDataImporter({ isOpen, onClose, onSuccess }) {
               const file = e.dataTransfer.files?.[0];
               if (file) handleFileUpload({ target: { files: [file] } });
             }}
-            className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-all ${
-              isDragging ? 'border-emerald-400 bg-emerald-500/10' : 'border-white/15 hover:border-emerald-400/50 bg-white/[0.02]'
+            className={`cursor-pointer border-2 border-dashed px-6 py-9 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              isDragging ? 'border-foreground bg-sticker-400/20' : 'border-foreground/30 hover:border-foreground'
             }`}
           >
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".csv"
-              onChange={handleFileUpload}
-              className="hidden"
-            />
-            <UploadCloud size={32} className="mx-auto text-emerald-400 mb-2" />
-            <div className="font-semibold text-sm text-white">Click or drag CSV file to upload</div>
-            <div className="text-xs text-slate-400 mt-1">Supports standard CSV exports from Unicommerce, Vinculum, or Excel</div>
+            <input ref={fileInputRef} type="file" accept=".csv" onChange={handleFileUpload} className="hidden" />
+            <UploadCloud size={28} strokeWidth={1.5} className="mx-auto mb-2 text-foreground" />
+            <p className="text-sm font-semibold">Click or drop a CSV file</p>
+            <p className="mt-1 text-xs text-muted-foreground">Exports from Unicommerce, Vinculum or Excel work if the columns match.</p>
           </div>
 
-          {/* Validation Errors Alert */}
           {validationErrors.length > 0 && (
-            <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-300 space-y-1">
-              <div className="font-bold flex items-center gap-1.5">
-                <AlertTriangle size={14} />
-                <span>Found {validationErrors.length} errors in CSV</span>
-              </div>
-              <ul className="list-disc pl-5 space-y-0.5 text-[11px] text-red-200/80">
+            <div role="alert" className="border border-coral-500 bg-coral-500/10 px-4 py-3 text-xs text-coral-700 dark:text-coral-300">
+              <p className="flex items-center gap-1.5 font-semibold">
+                <AlertTriangle size={14} /> {validationErrors.length} problem{validationErrors.length === 1 ? '' : 's'} in this file
+              </p>
+              <ul className="mt-1.5 space-y-0.5 font-mono text-[11px]">
                 {validationErrors.slice(0, 3).map((err, idx) => <li key={idx}>{err}</li>)}
-                {validationErrors.length > 3 && <li>...and {validationErrors.length - 3} more</li>}
+                {validationErrors.length > 3 && <li>…and {validationErrors.length - 3} more</li>}
               </ul>
             </div>
           )}
 
-          {/* Parsed Rows Preview Table */}
-          {parsedRows.length > 0 && validationErrors.length === 0 && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs font-semibold text-white">
-                <span>Preview Ready ({parsedRows.length} valid records)</span>
-                <span className="text-emerald-400 flex items-center gap-1"><CheckCircle2 size={13} /> Verified</span>
+          {ready && (
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <p className="eyebrow">Preview · {parsedRows.length} valid record{parsedRows.length === 1 ? '' : 's'}</p>
+                <span className="flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.08em] text-fresh"><CheckCircle2 size={13} /> Checked</span>
               </div>
-              <div className="max-h-48 overflow-y-auto border border-white/10 rounded-xl bg-black/40">
+              <div className="max-h-48 overflow-y-auto border border-foreground/15">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-white/5 border-b border-white/10 text-slate-400 text-[11px]">
+                  <thead className="sticky top-0 border-b border-foreground bg-background font-mono text-[10.5px] uppercase tracking-[0.1em] text-muted-foreground">
                     <tr>
-                      <th className="p-2.5">Product Name</th>
-                      <th className="p-2.5">Category</th>
-                      <th className="p-2.5">Quantity</th>
-                      <th className="p-2.5">Base Price</th>
+                      <th className="px-3 py-2 font-medium">Product</th>
+                      <th className="px-3 py-2 font-medium">Category</th>
+                      <th className="px-3 py-2 text-right font-medium">Qty</th>
+                      <th className="px-3 py-2 text-right font-medium">Base price</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/5 text-white">
+                  <tbody className="divide-y divide-foreground/10">
                     {parsedRows.slice(0, 5).map((row, idx) => (
-                      <tr key={idx} className="hover:bg-white/[0.02]">
-                        <td className="p-2.5 font-medium">{row.product_name}</td>
-                        <td className="p-2.5 text-slate-400">{row.category}</td>
-                        <td className="p-2.5 font-mono">{row.quantity}</td>
-                        <td className="p-2.5 font-mono">₹{row.base_price}</td>
+                      <tr key={idx}>
+                        <td className="px-3 py-2 font-medium">{row.product_name}</td>
+                        <td className="px-3 py-2 text-muted-foreground">{row.category}</td>
+                        <td className="px-3 py-2 text-right font-mono tabular-nums">{row.quantity}</td>
+                        <td className="px-3 py-2 text-right font-mono tabular-nums">₹{row.base_price}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -251,31 +261,20 @@ export default function UniversalDataImporter({ isOpen, onClose, onSuccess }) {
           )}
         </div>
 
-        {/* Footer Actions */}
-        <div className="p-4 border-t border-white/10 bg-black/30 flex items-center justify-end gap-3">
-          <button
-            onClick={onClose}
-            className="py-2 px-4 rounded-xl text-xs font-semibold text-slate-400 hover:text-white"
-          >
-            Cancel
-          </button>
-          <button
+        <div className="flex items-center justify-end gap-2 border-t border-foreground/15 px-5 py-3.5">
+          <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+          <Button
+            variant="primary"
+            size="sm"
             onClick={handleCommitImport}
-            disabled={parsedRows.length === 0 || validationErrors.length > 0 || isSubmitting}
-            className="py-2.5 px-5 rounded-xl font-bold text-xs bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-black flex items-center gap-2 shadow-lg shadow-emerald-500/20"
+            disabled={!ready || isSubmitting}
           >
             {isSubmitting ? (
-              <>
-                <Loader2 size={14} className="animate-spin" />
-                <span>Importing to Ledger...</span>
-              </>
+              <><Loader2 size={14} className="animate-spin" /> Importing…</>
             ) : (
-              <>
-                <CheckCircle2 size={14} />
-                <span>Commit {parsedRows.length} Records</span>
-              </>
+              <>Import {parsedRows.length} record{parsedRows.length === 1 ? '' : 's'}</>
             )}
-          </button>
+          </Button>
         </div>
       </motion.div>
     </div>

@@ -1,17 +1,13 @@
 """
 Empirical verification test suite by Challenger 1 for M2 (R1 & R2).
-Tests circuit breaker state machine, OSM fallbacks, idempotency middleware headers,
+Tests idempotency middleware headers,
 cache hits, non-2xx bypass, and Redis error degradation.
 """
-import asyncio
-import time
 import pytest
 import httpx
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 from fastapi import FastAPI, Response
-from backend.core.circuit_breaker import CircuitBreaker, CircuitState, CircuitBreakerOpenException, circuit_breaker
-from backend.utils.osm_service import resolve_location, reverse_location, _execute_nominatim_search, _execute_nominatim_reverse
 from backend.core.cache import cache
 from backend.core.idempotency import IdempotencyMiddleware
 
@@ -36,109 +32,6 @@ async def sample_error_route(response: Response):
 async def sample_get_route():
     call_counter["count"] += 1
     return {"message": "get success", "call_count": call_counter["count"]}
-
-
-@pytest.mark.asyncio
-async def test_cb_missing_imports_check():
-    """Verify if CircuitBreaker.call() suffers from missing module imports (inspect/asyncio)."""
-    cb = CircuitBreaker(failure_threshold=2, recovery_timeout=30.0)
-    
-    def sync_fn(x, y):
-        return x + y
-        
-    async def async_fn(x, y):
-        return x + y
-
-    # Test sync execution via cb.call
-    try:
-        res_sync = cb.call(sync_fn, 2, 3)
-        assert res_sync == 5
-    except NameError as e:
-        # Failure documented: missing 'inspect' / 'asyncio' import in circuit_breaker.py
-        pytest.fail(f"CircuitBreaker.call failed with NameError on sync_fn: {e}")
-
-    # Test async execution via cb.call
-    try:
-        res_async = cb.call(async_fn, 3, 4)
-        assert res_async == 7
-    except NameError as e:
-        pytest.fail(f"CircuitBreaker.call failed with NameError on async_fn: {e}")
-
-
-@pytest.mark.asyncio
-async def test_cb_nominatim_outage_tripping_and_fallback():
-    """Verify Circuit Breaker trips after 2 failures and resolve_location returns fallback."""
-    # Create isolated circuit breaker decorated function to test state machine
-    cb = CircuitBreaker(failure_threshold=2, recovery_timeout=30.0)
-    
-    call_attempts = {"count": 0}
-    
-    @cb
-    async def mock_nominatim_call():
-        call_attempts["count"] += 1
-        raise httpx.ConnectTimeout("Connection timed out")
-
-    # 1st Failure
-    with pytest.raises(httpx.ConnectTimeout):
-        await mock_nominatim_call()
-    assert cb.failure_count == 1
-    assert cb.state == CircuitState.CLOSED
-
-    # 2nd Failure -> Trips state to OPEN
-    with pytest.raises(httpx.ConnectTimeout):
-        await mock_nominatim_call()
-    assert cb.failure_count == 2
-    assert cb.state == CircuitState.OPEN
-
-    # 3rd Call -> Immediately blocked by CircuitBreakerOpenException
-    with pytest.raises(CircuitBreakerOpenException):
-        await mock_nominatim_call()
-    
-    # Attempts count should remain 2 because 3rd call was blocked by CB
-    assert call_attempts["count"] == 2
-
-
-@pytest.mark.asyncio
-async def test_cb_state_recovery_cycle():
-    """Verify OPEN -> HALF_OPEN -> CLOSED recovery on success, and HALF_OPEN -> OPEN on failure."""
-    cb = CircuitBreaker(failure_threshold=2, recovery_timeout=0.1)
-
-    @cb
-    async def flaky_service(should_fail: bool):
-        if should_fail:
-            raise ValueError("Service error")
-        return "OK"
-
-    # Trip breaker
-    with pytest.raises(ValueError):
-        await flaky_service(True)
-    with pytest.raises(ValueError):
-        await flaky_service(True)
-
-    assert cb.state == CircuitState.OPEN
-
-    # Wait for recovery timeout
-    await asyncio.sleep(0.15)
-
-    # Next call should transition to HALF_OPEN and succeed -> CLOSED
-    res = await flaky_service(False)
-    assert res == "OK"
-    assert cb.state == CircuitState.CLOSED
-    assert cb.failure_count == 0
-
-    # Retrip breaker
-    with pytest.raises(ValueError):
-        await flaky_service(True)
-    with pytest.raises(ValueError):
-        await flaky_service(True)
-    assert cb.state == CircuitState.OPEN
-
-    await asyncio.sleep(0.15)
-
-    # Failed trial call in HALF_OPEN should immediately trip back to OPEN
-    with pytest.raises(ValueError):
-        await flaky_service(True)
-    assert cb.state == CircuitState.OPEN
 
 
 @pytest.mark.asyncio

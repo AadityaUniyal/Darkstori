@@ -1,323 +1,165 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
-  Search,
-  Compass,
-  LayoutDashboard,
-  BarChart2,
-  TrendingUp,
-  MapPin,
-  FlaskConical,
-  Cpu,
-  Sparkles,
-  Leaf,
-  Calendar,
-  Workflow,
-  Download,
-  Activity,
-  Zap,
-  Map,
-  X,
-  ArrowRight,
-  Sliders,
-  CheckCircle2,
-  Package,
-  Webhook,
-  UploadCloud,
-  Eye,
-  ShieldCheck,
-  Smartphone
+  Activity, ClipboardCheck, CornerDownLeft, MapPin, Moon, Package, Search, Sparkles, Sun, UploadCloud, Webhook, X,
 } from 'lucide-react';
 import { useCity } from '../context/CityContext';
-import { useRole } from '../context/RoleContext';
-import { toast } from 'sonner';
-import { api } from '../services/api';
+import { useTheme } from './theme-provider';
 
-const CATEGORIES = ['All', 'Navigation', 'Operational Lens', 'Switch City', 'Action'];
+const CATEGORIES = ['All', 'Go to', 'City', 'Action'];
+const EASE = [0.2, 0.9, 0.1, 1];
 
+/**
+ * Ctrl/⌘K menu. It lists only what the app has: the markdown queue, stock,
+ * the evidence page, the configured cities and a few actions.
+ */
 export default function CommandPalette({ isOpen, onClose }) {
   const navigate = useNavigate();
-  const { currentCity, setCity } = useCity();
-  const { setRole } = useRole();
+  const reduce = useReducedMotion();
+  const { selectedCity, setSelectedCity, cities } = useCity();
+  const { theme, setTheme } = useTheme();
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef(null);
-  const listRef = useRef(null);
+  const open = isOpen;
+
+  const close = () => {
+    onClose?.();
+  };
 
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 60);
+    if (open) {
+      const timer = setTimeout(() => inputRef.current?.focus(), 40);
       setQuery('');
       setSelectedCategory('All');
       setSelectedIndex(0);
+      return () => clearTimeout(timer);
     }
-  }, [isOpen]);
+    return undefined;
+  }, [open]);
 
-  const items = [
-    // Operational Lens Roles
-    {
-      id: 'role-exec',
-      type: 'Operational Lens',
-      icon: Compass,
-      title: 'Switch Lens: Executive (C-Suite)',
-      subtitle: 'Focus on Capital ROI, Network Health, and Avoided Spoilage Alpha',
-      badge: 'C-Suite',
-      action: () => {
-        setRole('executive');
-        navigate('/dashboard');
-        toast.success('Operational Lens switched to Executive');
-      }
-    },
-    {
-      id: 'role-gm',
-      type: 'Operational Lens',
-      icon: LayoutDashboard,
-      title: 'Switch Lens: Store GM (Operations)',
-      subtitle: 'Focus on Dark Store Floorplan, Bottlenecks, and Shelf Waves',
-      badge: 'Store GM',
-      action: () => {
-        setRole('store-gm');
-        navigate('/dashboard');
-        toast.success('Operational Lens switched to Store GM');
-      }
-    },
-    {
-      id: 'role-fleet',
-      type: 'Operational Lens',
-      icon: Zap,
-      title: 'Switch Lens: Fleet Commander (Logistics)',
-      subtitle: 'Focus on Swarm Intercept Radar, VRP Dispatch, and Couriers',
-      badge: 'Fleet Ops',
-      action: () => {
-        setRole('fleet-commander');
-        navigate('/dashboard');
-        toast.success('Operational Lens switched to Fleet Commander');
-      }
-    },
+  const night = theme === 'dark';
+  const items = useMemo(() => {
+    const cityNames = (cities || []).map((city) => (typeof city === 'string' ? city : city.city_name)).filter(Boolean);
+    return [
+      { id: 'nav-decisions', type: 'Go to', icon: ClipboardCheck, title: 'Markdown queue', subtitle: 'Tonight’s near-expiry batches and suggested prices', action: () => navigate('/decisions') },
+      { id: 'nav-stock', type: 'Go to', icon: Package, title: 'Stock', subtitle: 'Batches on hand and every recorded movement', action: () => navigate('/stock') },
+      { id: 'nav-evidence', type: 'Go to', icon: Activity, title: 'Evidence', subtitle: 'How the pricing is tested', action: () => navigate('/benchmarks') },
+      ...cityNames.map((name) => ({
+        id: `city-${name}`,
+        type: 'City',
+        icon: MapPin,
+        title: `Switch to ${name}`,
+        subtitle: name === selectedCity ? 'Current city' : 'Sets the city in the top bar',
+        action: () => setSelectedCity(name),
+      })),
+      { id: 'act-import', type: 'Action', icon: UploadCloud, title: 'Import catalog or inventory CSV', subtitle: 'Load SKUs or batches with expiry dates', action: () => window.dispatchEvent(new CustomEvent('darkstori:open-importer')) },
+      { id: 'act-settings', type: 'Action', icon: Webhook, title: 'Webhooks & integrations', subtitle: 'Where applied prices are sent', action: () => window.dispatchEvent(new CustomEvent('darkstori:open-settings')) },
+      { id: 'act-theme', type: 'Action', icon: night ? Sun : Moon, title: night ? 'Day mode' : 'Night shift mode', subtitle: 'Switch between ink on paper and paper on ink', action: () => setTheme(night ? 'light' : 'dark') },
+      { id: 'act-tour', type: 'Action', icon: Sparkles, title: 'How Darkstori works', subtitle: 'A four-step tour of the markdown loop', action: () => window.dispatchEvent(new CustomEvent('darkstori:open-tour')) },
+    ];
+  }, [cities, selectedCity, setSelectedCity, navigate, night, setTheme]);
 
-    // Flagship Features & Views
-    { id: 'nav-exp', type: 'Navigation', icon: Compass, title: 'Catchment & Expansion Cockpit', subtitle: 'Feature 01: Greenfield site finder, 10m isochrones & Huff gravity', action: () => navigate('/expansion') },
-    { id: 'nav-inv', type: 'Navigation', icon: Package, title: 'Demand & Inbound Receiving Dock (GRN)', subtitle: 'Feature 02: Micro-replenishment, wholesale truck intake & debit notes', action: () => navigate('/inventory') },
-    { id: 'nav-floor', type: 'Navigation', icon: LayoutDashboard, title: 'Micro-Warehouse Floor Twin & TSP Heatmap', subtitle: 'Feature 03: 2D Aisle digital twin, congestion-free pick paths & slotting', action: () => navigate('/floor') },
-    { id: 'nav-dispatch', type: 'Navigation', icon: Zap, title: 'Dispatch Swarm & COD Cash Vault', subtitle: 'Feature 04: Clarke-Wright batching, corridor weather throttles & cash register', action: () => navigate('/dispatch') },
-    { id: 'nav-comp', type: 'Navigation', icon: BarChart2, title: 'Competitor Intelligence Radar', subtitle: 'Feature 05: Compare competitor prices you have recorded', action: () => navigate('/competitor') },
-    { id: 'nav-playbooks', type: 'Navigation', icon: Workflow, title: 'Disruption & Incident Playbooks', subtitle: 'Feature 06: IoT cold-chain alerts, flash flood containment & geofence contraction', action: () => navigate('/playbooks') },
-    { id: 'nav-econ', type: 'Navigation', icon: TrendingUp, title: 'EBITDA Waterfall & Executive Board Dossier', subtitle: 'Feature 07: Single-store unit economics & 8-pod portfolio rollup PDF', action: () => navigate('/economics') },
-    { id: 'nav-vision', type: 'Navigation', icon: Eye, title: 'Vision Packing Station & WebSerial Scale', subtitle: 'Feature 08: Camera colour check, USB scale weight delta & Quality Passports', action: () => navigate('/vision') },
-    { id: 'nav-terminal', type: 'Navigation', icon: Smartphone, title: 'Handheld Picker Mobile PWA', subtitle: 'HHT Terminal: Multi-order wave picking into color-coded totes with Web Audio', action: () => navigate('/terminal') },
-    { id: 'nav-dispute', type: 'Navigation', icon: ShieldCheck, title: 'Proof-of-Pack Public Verification', subtitle: 'Customer dispute passport verification portal', action: () => navigate('/verify') },
+  const q = query.trim().toLowerCase();
+  const filtered = items.filter((item) => (
+    (selectedCategory === 'All' || item.type === selectedCategory)
+    && (!q || `${item.title} ${item.subtitle} ${item.type}`.toLowerCase().includes(q))
+  ));
 
-    // City Quick Switch
-    { id: 'city-blr', type: 'Switch City', icon: Map, title: 'Switch to Bengaluru', subtitle: 'Active Tier 1 Hub · 24 Pincodes', action: () => { setCity('Bangalore'); toast.success('Switched to Bengaluru'); } },
-    { id: 'city-del', type: 'Switch City', icon: Map, title: 'Switch to Delhi NCR', subtitle: 'Active Tier 1 Hub · 32 Pincodes', action: () => { setCity('Delhi'); toast.success('Switched to Delhi NCR'); } },
-    { id: 'city-mum', type: 'Switch City', icon: Map, title: 'Switch to Mumbai', subtitle: 'Active Tier 1 Hub · 28 Pincodes', action: () => { setCity('Mumbai'); toast.success('Switched to Mumbai'); } },
-    { id: 'city-hyd', type: 'Switch City', icon: Map, title: 'Switch to Hyderabad', subtitle: 'Active Tier 1 Hub · 18 Pincodes', action: () => { setCity('Hyderabad'); toast.success('Switched to Hyderabad'); } },
-    { id: 'city-pune', type: 'Switch City', icon: Map, title: 'Switch to Pune', subtitle: 'Active Tier 2 Hub · 14 Pincodes', action: () => { setCity('Pune'); toast.success('Switched to Pune'); } },
-
-    // Quick Actions
-    {
-      id: 'act-import-csv',
-      type: 'Action',
-      icon: UploadCloud,
-      title: 'Import Catalog / Inventory CSV',
-      subtitle: 'Upload Master SKU Catalog or Batch Inventory CSV into DarkStori',
-      action: () => {
-        window.dispatchEvent(new CustomEvent('darkstori:open-importer'));
-      }
-    },
-    {
-      id: 'act-webhooks',
-      type: 'Action',
-      icon: Webhook,
-      title: 'Storefront Webhooks & Compliance',
-      subtitle: 'Configure real-time price sync, stockout hooks, GSTIN, and FSSAI credentials',
-      action: () => {
-        window.dispatchEvent(new CustomEvent('darkstori:open-settings'));
-      }
-    },
-    {
-      id: 'act-tour',
-      type: 'Action',
-      icon: Sparkles,
-      title: 'Start Product Tour',
-      subtitle: 'Walk through dark store operational lenses, digital twin, and VRP dispatch',
-      action: () => {
-        window.dispatchEvent(new CustomEvent('darkstor:open-tour'));
-      }
-    },
-    {
-      id: 'act-export',
-      type: 'Action',
-      icon: Download,
-      title: 'Export Intelligence CSV',
-      subtitle: 'Download complete demographic & competitor CSV dataset',
-      action: async () => {
-        try {
-          toast.info('Generating CSV report...');
-          await api.exportNeighborhoodsCSV(currentCity);
-          toast.success('CSV Export downloaded successfully');
-        } catch (e) {
-          toast.error('Failed to export CSV');
-        }
-      }
-    },
-    {
-      id: 'act-drift',
-      type: 'Action',
-      icon: Activity,
-      title: 'Trigger Model Drift Check',
-      subtitle: 'Scan feature distributions for Kolmogorov-Smirnov drift',
-      action: async () => {
-        try {
-          toast.info('Scanning model drift...');
-          const res = await api.checkDriftAndRetrain();
-          toast.success(`Scan complete: ${res.drift_status || 'No critical drift detected'}`);
-        } catch (e) {
-          toast.error('Drift scan request failed');
-        }
-      }
-    },
-    {
-      id: 'act-monsoon',
-      type: 'Action',
-      icon: Zap,
-      title: 'Activate Pre-Emptive Monsoon Geofence Protocol',
-      subtitle: 'Contract geofence radius to 1.6km and apply 1.4x rider surge payout',
-      action: () => {
-        toast.success('Pre-emptive Monsoon Protocol activated: Geofences contracted');
-        navigate('/dashboard');
-      }
-    },
-    {
-      id: 'act-rebalance',
-      type: 'Action',
-      icon: ArrowRight,
-      title: 'Trigger Inter-Hub Micro-Transfer Cross-Docking',
-      subtitle: 'Rebalance surplus milk and dairy SKUs across adjacent hubs (<= 3.5km)',
-      action: () => {
-        toast.success('Inter-hub runner dispatched: 50 units Amul Milk transferred');
-        navigate('/resilience');
-      }
-    },
-    {
-      id: 'act-decay',
-      type: 'Action',
-      icon: Zap,
-      title: 'Simulate 12h Shelf Life Decay',
-      subtitle: 'Run Sigmoid price markdown on perishable SKUs',
-      action: async () => {
-        try {
-          toast.info('Simulating decay curve...');
-          await api.simulateDecay(12, currentCity);
-          toast.success('12h Decay simulation calculated');
-          navigate('/resilience');
-        } catch (e) {
-          navigate('/resilience');
-        }
-      }
-    }
-  ];
-
-  const filtered = items.filter(item => {
-    const matchesCat = selectedCategory === 'All' || item.type === selectedCategory;
-    if (!matchesCat) return false;
-    const q = query.toLowerCase();
-    return (
-      item.title.toLowerCase().includes(q) ||
-      item.subtitle.toLowerCase().includes(q) ||
-      item.type.toLowerCase().includes(q)
-    );
-  });
+  const run = (item) => {
+    item.action();
+    close();
+  };
 
   const handleKeyDown = (e) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setSelectedIndex(prev => (prev < filtered.length - 1 ? prev + 1 : 0));
+      setSelectedIndex((prev) => (prev < filtered.length - 1 ? prev + 1 : 0));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setSelectedIndex(prev => (prev > 0 ? prev - 1 : filtered.length - 1));
+      setSelectedIndex((prev) => (prev > 0 ? prev - 1 : filtered.length - 1));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (filtered[selectedIndex]) {
-        filtered[selectedIndex].action();
-        onClose();
-      }
+      if (filtered[selectedIndex]) run(filtered[selectedIndex]);
     } else if (e.key === 'Escape') {
-      onClose();
+      close();
     }
   };
 
   return (
     <AnimatePresence>
-      {isOpen && (
+      {open && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.16, ease: 'easeOut' }}
-          className="fixed inset-0 z-50 flex items-start justify-center pt-16 md:pt-24 px-4 bg-black/65 backdrop-blur-xl"
-          onClick={onClose}
+          transition={{ duration: 0.15 }}
+          className="fixed inset-0 z-[1000] flex items-start justify-center bg-foreground/40 px-4 pt-16 md:pt-24"
+          onClick={close}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: -16 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: -12 }}
-            transition={{ type: 'spring', damping: 28, stiffness: 380 }}
-            className="w-full max-w-2xl bg-card/95 border border-border/80 rounded-2xl shadow-[0_24px_70px_rgba(0,0,0,0.55)] overflow-hidden backdrop-blur-2xl ring-1 ring-white/10"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Command menu"
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: EASE }}
+            className="w-full max-w-xl overflow-hidden border border-foreground bg-background text-foreground shadow-label"
             onClick={(e) => e.stopPropagation()}
             onKeyDown={handleKeyDown}
           >
-            {/* Apple Spotlight Search Input Bar */}
-            <div className="flex items-center px-4 py-3.5 border-b border-border/60 gap-3 bg-secondary/20">
-              <div className="w-8 h-8 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-500 shrink-0">
-                <Search size={16} />
-              </div>
+            <div className="flex items-center gap-3 border-b border-foreground px-4 py-3">
+              <Search size={16} strokeWidth={1.75} className="shrink-0 text-muted-foreground" />
               <input
                 ref={inputRef}
                 type="text"
-                placeholder="Search corridors, actions, metrics, or metros (e.g. 'forecast', 'mumbai', 'decay')..."
+                placeholder="Go to a page, switch city, or run an action"
+                aria-label="Search commands"
                 value={query}
                 onChange={(e) => { setQuery(e.target.value); setSelectedIndex(0); }}
-                className="flex-1 input-seamless bg-transparent border-none text-foreground placeholder:text-muted-foreground/60 text-sm md:text-base focus:outline-none"
+                className="flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
               />
               {query && (
                 <button
+                  type="button"
                   onClick={() => { setQuery(''); inputRef.current?.focus(); }}
-                  className="p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors"
+                  className="p-1 text-muted-foreground transition-colors hover:text-foreground"
+                  aria-label="Clear search"
                 >
                   <X size={14} />
                 </button>
               )}
-              <kbd className="hidden sm:inline-block text-[10px] font-mono px-2 py-0.5 rounded-md bg-secondary text-muted-foreground border border-border/60">
-                ESC
-              </kbd>
+              <kbd className="hidden border border-foreground/20 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline-block">Esc</kbd>
             </div>
 
-            {/* Category Segment Tabs */}
-            <div className="flex items-center gap-1.5 px-4 py-2 border-b border-border/40 bg-secondary/10 overflow-x-auto no-scrollbar text-xs">
-              {CATEGORIES.map(cat => (
+            <div className="flex overflow-x-auto border-b border-foreground/15" role="tablist" aria-label="Filter">
+              {CATEGORIES.map((cat) => (
                 <button
                   key={cat}
+                  type="button"
+                  role="tab"
+                  aria-selected={selectedCategory === cat}
                   onClick={() => { setSelectedCategory(cat); setSelectedIndex(0); }}
-                  className={`px-2.5 py-1 rounded-lg font-medium transition-all cursor-pointer whitespace-nowrap ${
-                    selectedCategory === cat
-                      ? 'bg-amber-500 text-black shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-secondary/40'
+                  className={`relative whitespace-nowrap px-4 py-2 font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] transition-colors ${
+                    selectedCategory === cat ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
                   {cat}
+                  {selectedCategory === cat && (
+                    <motion.span layoutId="palette-cat" className="absolute inset-x-2 bottom-0 h-[3px] bg-sticker-400" transition={{ duration: reduce ? 0 : 0.2, ease: EASE }} />
+                  )}
                 </button>
               ))}
             </div>
 
-            {/* Results List */}
-            <div ref={listRef} className="max-h-96 overflow-y-auto p-2 space-y-1">
+            <div className="max-h-96 overflow-y-auto py-1" role="listbox" aria-label="Commands">
               {filtered.length === 0 ? (
-                <div className="py-12 text-center text-muted-foreground text-sm">
-                  <p>No matching commands or corridors found.</p>
-                  <span className="text-xs text-muted-foreground/60">Try searching for &quot;forecast&quot;, &quot;transshipment&quot;, or &quot;mumbai&quot;</span>
+                <div className="px-4 py-10 text-center">
+                  <p className="font-sign text-2xl font-extrabold uppercase text-foreground">No match</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Try “queue”, “evidence” or a city name.</p>
                 </div>
               ) : (
                 filtered.map((item, idx) => {
@@ -326,61 +168,35 @@ export default function CommandPalette({ isOpen, onClose }) {
                   return (
                     <div
                       key={item.id}
-                      onClick={() => { item.action(); onClose(); }}
+                      role="option"
+                      aria-selected={isSelected}
+                      tabIndex={-1}
+                      onClick={() => run(item)}
                       onMouseEnter={() => setSelectedIndex(idx)}
-                      className={`flex items-center justify-between p-3 rounded-xl cursor-pointer transition-all ${
-                        isSelected 
-                          ? 'bg-amber-500/10 border border-amber-500/30 text-foreground shadow-sm' 
-                          : 'hover:bg-accent/40 text-foreground/80 border border-transparent'
-                      }`}
+                      className={`relative flex cursor-pointer items-center justify-between gap-3 px-4 py-2.5 ${isSelected ? 'bg-foreground/[0.06]' : ''}`}
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className={`p-2 rounded-xl transition-colors ${
-                          isSelected 
-                            ? 'bg-amber-500 text-black' 
-                            : 'bg-secondary/80 text-secondary-foreground'
-                        }`}>
-                          <Icon size={16} />
-                        </div>
+                      {isSelected && <span className="absolute inset-y-1 left-0 w-1 bg-sticker-400" />}
+                      <div className="flex min-w-0 items-center gap-3">
+                        <Icon size={16} strokeWidth={1.75} className={isSelected ? 'text-foreground' : 'text-muted-foreground'} />
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium text-sm truncate">{item.title}</span>
-                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-secondary/80 text-muted-foreground font-mono">
-                              {item.type}
-                            </span>
-                          </div>
-                          <p className="text-xs text-muted-foreground truncate">{item.subtitle}</p>
+                          <p className="truncate text-sm font-medium text-foreground">{item.title}</p>
+                          <p className="truncate text-xs text-muted-foreground">{item.subtitle}</p>
                         </div>
                       </div>
-                      {isSelected && (
-                        <div className="flex items-center gap-1.5 text-amber-500 shrink-0 ml-2">
-                          <kbd className="hidden sm:inline text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-500 border border-amber-500/30">↵</kbd>
-                          <ArrowRight size={14} />
-                        </div>
-                      )}
+                      <span className="flex shrink-0 items-center gap-2">
+                        <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">{item.type}</span>
+                        {isSelected && <CornerDownLeft size={13} className="text-foreground" />}
+                      </span>
                     </div>
                   );
                 })
               )}
             </div>
 
-            {/* Apple Status Footer */}
-            <div className="px-4 py-2.5 bg-secondary/40 border-t border-border/40 flex items-center justify-between text-xs text-muted-foreground">
-              <div className="flex items-center gap-3">
-                <span className="flex items-center gap-1">
-                  <kbd className="px-1.5 py-0.5 rounded bg-card border text-[10px]">↑↓</kbd>
-                  <span className="hidden sm:inline">Navigate</span>
-                </span>
-                <span className="flex items-center gap-1">
-                  <kbd className="px-1.5 py-0.5 rounded bg-card border text-[10px]">↵</kbd>
-                  <span className="hidden sm:inline">Select</span>
-                </span>
-                <span className="flex items-center gap-1">
-                  <kbd className="px-1.5 py-0.5 rounded bg-card border text-[10px]">ESC</kbd>
-                  <span className="hidden sm:inline">Close</span>
-                </span>
-              </div>
-              <span className="text-[11px] font-medium text-amber-500 font-mono">DarkStori Spotlight</span>
+            <div className="flex items-center gap-4 border-t border-foreground/15 px-4 py-2 font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
+              <span><kbd className="border border-foreground/20 px-1">↑↓</kbd> Move</span>
+              <span><kbd className="border border-foreground/20 px-1">↵</kbd> Open</span>
+              <span><kbd className="border border-foreground/20 px-1">Esc</kbd> Close</span>
             </div>
           </motion.div>
         </motion.div>

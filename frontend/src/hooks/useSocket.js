@@ -10,10 +10,11 @@ export function useSocket() {
   const { setConnectionStatus, addNotification, addLiveOrder } = useSocketStore();
 
   useEffect(() => {
-    // Resilient socket connection: only attempt socket on localhost or dedicated VITE_WS_URL
+    // Only connect where a realtime server is known to exist (local dev or an
+    // explicit VITE_WS_URL). Otherwise say so instead of claiming "connected".
     const wsUrl = import.meta.env.VITE_WS_URL;
     if (!wsUrl && window.location.hostname !== 'localhost') {
-      setConnectionStatus('connected');
+      setConnectionStatus('disconnected');
       return;
     }
 
@@ -71,9 +72,9 @@ export function useSocket() {
       const message = data.message || (data.data && data.data.message);
       
       if (data.table === 'orders_synthetic' && data.data) {
-        const orderMsg = `New order ${data.data.order_number || ''} received for ${data.data.platform || 'Unknown'}`;
-        toast.success(orderMsg);
-        addNotification({ type: 'success', message: orderMsg });
+        // Simulated orders (development only): record quietly, no toast storm.
+        const orderMsg = data.data.message || `Simulated order ${data.data.order_number || ''}`.trim();
+        addNotification({ type: 'info', message: orderMsg });
         addLiveOrder(data.data);
         queryClient.invalidateQueries({ queryKey: ['dashboard-metrics'] });
         queryClient.invalidateQueries({ queryKey: ['active-cohorts'] });

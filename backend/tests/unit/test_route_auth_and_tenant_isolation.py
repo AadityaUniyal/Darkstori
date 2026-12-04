@@ -148,8 +148,7 @@ def _fake_decode(token: str) -> dict:
         ("/api/v1/auth/login", "Bearer garbage", None),
         ("/api/v1/auth/me", "Bearer org7", 7),
         ("/api/v1/ingestion/storefront/webhook/receive", None, None),
-        ("/api/v1/vision-pack/passport/QR-1", None, None),
-        ("/api/v1/vision-pack/recent", None, UNASSIGNED_TENANT),
+        ("/api/v1/decision-loop/?city=Pune", None, UNASSIGNED_TENANT),
         ("/api/v1/authx", None, UNASSIGNED_TENANT),
     ],
 )
@@ -174,8 +173,8 @@ async def _seed_two_tenants():
         await db.flush()
         batch = ProductBatch(
             organization_id=victim.id, store_id=store.id, product_name=f"Milk-{tag}",
-            category="Dairy", base_price=100.0, current_price=100.0,
-            expiry_time=datetime.now() + timedelta(hours=5),
+            category="Dairy", base_price=100.0, current_price=100.0, quantity=10,
+            freshness_score=0.3, expiry_time=datetime.now() + timedelta(hours=5),
         )
         db.add(batch)
         await db.commit()
@@ -196,7 +195,7 @@ async def test_anonymous_and_invalid_tokens_cannot_list_other_tenants_stores(no_
     await init_db()
     victim_id, attacker_id, store_name, _ = await _seed_two_tenants()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        url = "/api/v1/stores?include_competitors=false"
+        url = "/api/v1/stores"
         for headers in ({}, {"Authorization": "Bearer garbage"}, _bearer(attacker_id)):
             response = await client.get(url, headers=headers)
             assert response.status_code == 200
@@ -205,26 +204,31 @@ async def test_anonymous_and_invalid_tokens_cannot_list_other_tenants_stores(no_
     assert store_name in owner_view.text
 
 
+async def _recommendation_id(batch_id: int) -> str:
+    async with AsyncSessionLocal() as db:
+        expiry = (await db.get(ProductBatch, batch_id)).expiry_time
+    return f"batch-{batch_id}-{int((expiry - datetime(1970, 1, 1)).total_seconds())}"
+
+
 async def test_markdown_apply_is_authenticated_and_tenant_scoped(no_auth_overrides):
     await init_db()
     victim_id, attacker_id, _, batch_id = await _seed_two_tenants()
-    url = "/api/v1/resilience/dynamic-markdown/apply"
-    body = {"batch_id": batch_id, "discount_pct": 0.9}
+    url = f"/api/v1/decision-loop/{await _recommendation_id(batch_id)}/apply"
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        anonymous = await client.post(url, json=body)
-        foreign = await client.post(url, json=body, headers=_bearer(attacker_id))
-        wrong_role = await client.post(url, json=body, headers=_bearer(victim_id, role="user"))
-        no_target = await client.post(url, json={"discount_pct": 0.9}, headers=_bearer(victim_id))
+        anonymous = await client.post(url)
+        foreign = await client.post(url, headers=_bearer(attacker_id))
+        wrong_role = await client.post(url, headers=_bearer(victim_id, role="user"))
+        bad_target = await client.post("/api/v1/decision-loop/not-a-batch/apply", headers=_bearer(victim_id))
         assert anonymous.status_code in (401, 403)
         assert foreign.status_code == 404
         assert wrong_role.status_code == 403
-        assert no_target.status_code == 422
+        assert bad_target.status_code == 400
         assert await _batch_price(batch_id) == 100.0
 
-        owner = await client.post(url, json=body, headers=_bearer(victim_id))
+        owner = await client.post(url, headers=_bearer(victim_id))
     assert owner.status_code == 200, owner.text
-    assert owner.json()["catalog_sync"] == "not_performed"
-    assert await _batch_price(batch_id) == 10.0
+    assert owner.json()["catalog_sync"]["status"] == "pending"
+    assert await _batch_price(batch_id) < 100.0
 
 
 # ── Write-side ownership (runs on commit, not only explicit flush) ───────────

@@ -761,6 +761,10 @@ class ProductBatch(Base):
     # editing the same batch cannot silently overwrite each other (the loser
     # gets StaleDataError, surfaced as HTTP 409).
     version_id = Column(Integer, nullable=False, default=1, server_default="1")
+    # Source time of the newest snapshot applied to this batch. A snapshot that
+    # is older (delivered late or replayed out of order) is ignored instead of
+    # winding the stock level back.
+    source_updated_at = Column(DateTime, nullable=True)
 
     __mapper_args__ = {"version_id_col": version_id}
 
@@ -783,21 +787,58 @@ class AuditLog(Base):
 
 
 class StockLedger(Base):
+    """Append-only stock movements. Rows are never updated or deleted by the app.
+
+    ``product_batches.quantity`` is a projection of this table, written in the
+    same transaction as each movement, so on-hand stock for a batch can always
+    be recomputed as ``SUM(quantity_changed)`` and checked against it.
+    """
+
     __tablename__ = "stock_ledger"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=True, index=True)
     store_id = Column(Integer, ForeignKey("dark_stores.id"), nullable=False)
+    batch_id = Column(Integer, ForeignKey("product_batches.id", ondelete="SET NULL"), nullable=True)
     sku_name = Column(String(200), nullable=False)
     quantity_changed = Column(Integer, nullable=False)
-    reason = Column(String(50))  # e.g., RESTOCK, SALE, DAMAGED, WASTE
-    created_at = Column(DateTime, server_default=func.now())
+    # RECEIVED, SOLD, WRITTEN_OFF or ADJUSTED. Only SOLD counts as demand.
+    event_type = Column(String(20), nullable=True)
+    reason = Column(String(50))  # how the movement was learned, e.g. WMS_SYNC_ADJUSTMENT
+    unit_price = Column(Float, nullable=True)  # shelf price when the movement happened
+    source = Column(String(80), nullable=True)
+    occurred_at = Column(DateTime, nullable=True)  # source time (naive UTC)
+    receipt_id = Column(Integer, ForeignKey("ingest_receipts.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, server_default=func.now())  # when we recorded it
 
     store = relationship("DarkStore")
 
     __table_args__ = (
         Index("idx_stock_ledger_store_sku", "store_id", "sku_name"),
         Index("idx_stock_ledger_created", "created_at"),
+        Index("idx_stock_ledger_batch", "batch_id"),
+    )
+
+
+class IngestReceipt(Base):
+    """One processed ingest request or source event, keyed for safe retries.
+
+    A retry with the same key and the same payload returns the stored response
+    and changes nothing; the same key with a different payload is rejected.
+    """
+
+    __tablename__ = "ingest_receipts"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=False)
+    source = Column(String(80), nullable=False)
+    idempotency_key = Column(String(200), nullable=False)
+    payload_hash = Column(String(64), nullable=False)
+    response = Column(JSON, nullable=False)
+    created_at = Column(DateTime, server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("organization_id", "source", "idempotency_key", name="uq_ingest_receipts_key"),
     )
 
 

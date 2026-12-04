@@ -1,121 +1,99 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import {
-  Compass,
-  Search,
-  Store,
-  Zap,
-  ArrowRight,
-  ArrowLeft,
-  X,
-  Sparkles,
-  CheckCircle2,
-  ShieldAlert,
-  Layers,
-  Truck
-} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { ArrowLeft, ArrowRight, X } from 'lucide-react';
+import { Button } from './ui/page';
 
+const EASE = [0.2, 0.9, 0.1, 1];
+
+/** A four-step walk through the markdown loop: what the app does today, nothing more. */
 const TOUR_STEPS = [
   {
-    step: 1,
-    title: 'Three Dedicated Operational Lenses',
-    subtitle: 'Role-Optimized Control Centers',
+    title: 'Tonight’s markdowns',
+    subtitle: 'The markdown queue',
     description:
-      'DarkStori dynamically reorganizes its telemetry depending on who is at the helm. Switch between Executive (Preserved Capital & Spoilage Alpha), Store GM (In-Store Digital Twin & Rack Slotting), and Fleet Commander (10-Min Swarm Intercept & VRP Dispatch).',
-    icon: Compass,
-    color: '#FF9F1C',
-    highlights: [
-      { label: 'Executive Lens', desc: 'ROI alpha & network gross margin defense' },
-      { label: 'Store GM Lens', desc: 'Micro-fulfillment digital twin & shelf waves' },
-      { label: 'Fleet Commander', desc: 'Swarm intercept radar & EV courier routing' }
-    ]
+      'Each evening the queue lists the batches that expire within 24 hours, with a suggested price from the store’s markdown policy.',
+    points: [
+      ['Expiry countdown', 'Hours and minutes left, in coral when you should act soon'],
+      ['Freshness', 'The recorded freshness score; a markdown is blocked until one exists'],
+      ['Stock value', 'What the batch is worth at its current price'],
+    ],
   },
   {
-    step: 2,
-    title: 'Apple Spotlight Omnibar (⌘K)',
-    subtitle: 'Unified Command & Fast Navigation',
+    title: 'Why this price',
+    subtitle: 'Two policies, each explained',
     description:
-      'Hit ⌘K from any screen to instantly search metros (Bangalore, Mumbai, Delhi-NCR), jump between views, activate pre-emptive monsoon geofence protocols, or export verified CSV audit ledgers.',
-    icon: Search,
-    color: '#7C3AED',
-    highlights: [
-      { label: '⌘K Global Hotkey', desc: 'Instant access anywhere in the platform' },
-      { label: '5 Tier-1 Metros', desc: 'Bangalore, Mumbai, Delhi, Hyderabad, Pune' },
-      { label: 'Automated Actions', desc: 'Trigger drift scans & geofence contractions' }
-    ]
+      'A store uses either the freshness rule, which discounts by age, or the inventory-aware plan, which also weighs stock on hand and recent sales. Open “Why this price?” on any label to see the receipt.',
+    points: [
+      ['Shadow suggestion', 'What the other policy would have suggested'],
+      ['Fallback', 'The plan falls back to the rule when a product has no sales history, and says so'],
+      ['Assumptions', 'Demand rate and price elasticity behind every estimate'],
+    ],
   },
   {
-    step: 3,
-    title: 'In-Store Micro-Fulfillment Digital Twin',
-    subtitle: 'Live Rack Topology & Picker Paths',
+    title: 'Apply or dismiss',
+    subtitle: 'Your call, recorded',
     description:
-      'Eliminate the 200m picker zigzag walk. Visualize real-time rack velocities, cold-chain temperature telemetry, and dynamically reslot high-velocity SKUs (milk, bread, curd) to minimize fulfillment cycle time under 90 seconds.',
-    icon: Store,
-    color: '#10B981',
-    highlights: [
-      { label: 'Algorithmic Heatmap', desc: 'Detect aisle bottleneck congestion' },
-      { label: 'Cold-Chain Telemetry', desc: 'Real-time dairy & frozen shelf monitoring' },
-      { label: 'Dynamic Slotting', desc: 'Instant drag-and-drop layout migration' }
-    ]
+      'Apply sends the new price to your catalog through the webhooks you configure. Dismiss keeps the price. Both are stored, so decisions can be audited later.',
+    points: [
+      ['Apply', 'Writes the price change and queues the catalog update'],
+      ['Dismiss', 'Records that you chose to hold the price'],
+      ['Admins', 'Can switch each store between the two policies'],
+    ],
   },
   {
-    step: 4,
-    title: 'Autonomous Self-Healing Mesh & VRP',
-    subtitle: 'Zero-Waste Transshipments & Rider Dispatch',
+    title: 'Report, then check',
+    subtitle: 'Outcomes and evidence',
     description:
-      'When perishable SKUs reach critical shelf-life thresholds, DarkStori computes Sigmoid markdown prices and automatically coordinates inter-hub EV transshipment runners across adjacent hubs before food spoils.',
-    icon: Zap,
-    color: '#EF4444',
-    highlights: [
-      { label: 'Sigmoid Salvage', desc: 'Automated time-decay dynamic markdowns' },
-      { label: 'Clarke-Wright VRP', desc: 'Sub-10-minute multi-drop courier routing' },
-      { label: 'EV Cross-Docking', desc: '1-click inter-hub stock rebalancing' }
-    ]
-  }
+      'After a markdown, record how the batch ended: sold, wasted, remaining. The Evidence page shows how the pricing is tested, and labels anything simulated as a simulation.',
+    points: [
+      ['Outcomes', 'Sold, wasted and remaining units for each applied markdown'],
+      ['Reported waste', 'A 90-day view of what operators reported'],
+      ['Evidence', 'How each policy is measured, with its assumptions'],
+    ],
+  },
 ];
 
 export default function ProductTourModal() {
+  const reduce = useReducedMotion();
   const [isOpen, setIsOpen] = useState(false);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
-
-  useEffect(() => {
-    // Only open tour when explicitly requested by operator
-  }, []);
 
   useEffect(() => {
     const handleOpenTour = () => {
       setCurrentStepIndex(0);
       setIsOpen(true);
     };
-    window.addEventListener('darkstor:open-tour', handleOpenTour);
-    return () => window.removeEventListener('darkstor:open-tour', handleOpenTour);
+    window.addEventListener('darkstori:open-tour', handleOpenTour);
+    return () => window.removeEventListener('darkstori:open-tour', handleOpenTour);
   }, []);
 
   const handleSkipOrComplete = () => {
     try {
       localStorage.setItem('darkstor_tour_completed', 'true');
-    } catch (e) {
+    } catch {
       // Ignore storage errors
     }
     setIsOpen(false);
   };
 
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handle = (event) => { if (event.key === 'Escape') setIsOpen(false); };
+    window.addEventListener('keydown', handle);
+    return () => window.removeEventListener('keydown', handle);
+  }, [isOpen]);
+
   const handleNext = () => {
-    if (currentStepIndex < TOUR_STEPS.length - 1) {
-      setCurrentStepIndex((prev) => prev + 1);
-    } else {
-      handleSkipOrComplete();
-    }
+    if (currentStepIndex < TOUR_STEPS.length - 1) setCurrentStepIndex((prev) => prev + 1);
+    else handleSkipOrComplete();
   };
 
   const handlePrev = () => {
-    if (currentStepIndex > 0) {
-      setCurrentStepIndex((prev) => prev - 1);
-    }
+    if (currentStepIndex > 0) setCurrentStepIndex((prev) => prev - 1);
   };
 
   const step = TOUR_STEPS[currentStepIndex];
-  const IconComponent = step.icon;
+  const number = String(currentStepIndex + 1).padStart(2, '0');
 
   return (
     <AnimatePresence>
@@ -124,119 +102,77 @@ export default function ProductTourModal() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
+          transition={{ duration: 0.15 }}
+          className="fixed inset-0 z-[1000] flex items-center justify-center bg-foreground/40 p-4"
           onClick={handleSkipOrComplete}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 16 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.94, y: 12 }}
-            transition={{ type: 'spring', damping: 26, stiffness: 340 }}
-            className="w-full max-w-xl bg-[#0E131F] border border-white/15 rounded-3xl shadow-[0_24px_80px_rgba(0,0,0,0.65)] overflow-y-auto max-h-[90vh] ring-1 ring-white/10"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="tour-title"
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, y: 6 }}
+            transition={{ duration: 0.25, ease: EASE }}
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto border border-foreground bg-background text-foreground shadow-label"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Header with Step Counter and Skip Tour Button */}
-            <div className="flex items-center justify-between px-6 pt-6 pb-2 border-b border-border/40">
-              <div className="flex items-center gap-2.5">
-                <div
-                  className="w-9 h-9 rounded-2xl flex items-center justify-center text-black font-bold shadow-md"
-                  style={{ backgroundColor: step.color }}
-                >
-                  <IconComponent size={18} />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-sm text-foreground">DarkStori Onboarding</span>
-                    <span
-                      className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full"
-                      style={{
-                        backgroundColor: `${step.color}18`,
-                        color: step.color,
-                        border: `1px solid ${step.color}40`
-                      }}
-                    >
-                      Step {step.step} of {TOUR_STEPS.length}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground">{step.subtitle}</p>
-                </div>
-              </div>
-
-              {/* Explicit Skip Tour Button */}
+            <div className="flex items-center justify-between gap-3 border-b border-foreground px-5 py-3">
+              <p className="eyebrow">How Darkstori works · Step {currentStepIndex + 1} of {TOUR_STEPS.length}</p>
               <button
+                type="button"
                 onClick={handleSkipOrComplete}
-                className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-secondary/70 border border-border/50 transition-all cursor-pointer"
-                title="Skip onboarding tour"
+                className="inline-flex items-center gap-1 px-2 py-1 font-mono text-[10.5px] uppercase tracking-[0.1em] text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
               >
-                <span>Skip Tour</span>
-                <X size={14} />
+                Skip <X size={13} />
               </button>
             </div>
 
-            {/* Step Body */}
-            <div className="p-6 space-y-5">
-              <div>
-                <h3 className="text-xl font-bold text-foreground tracking-tight">{step.title}</h3>
-                <p className="text-sm text-muted-foreground/90 mt-2 leading-relaxed">
-                  {step.description}
-                </p>
-              </div>
-
-              {/* Highlights Cards */}
-              <div className="grid grid-cols-1 gap-2.5 pt-1">
-                {step.highlights.map((h, i) => (
-                  <div
-                    key={i}
-                    className="flex items-start gap-3 p-3 rounded-xl bg-secondary/30 border border-border/40"
-                  >
-                    <CheckCircle2 size={16} className="text-emerald-500 shrink-0 mt-0.5" />
-                    <div>
-                      <span className="text-xs font-semibold text-foreground">{h.label}</span>
-                      <p className="text-[11px] text-muted-foreground">{h.desc}</p>
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={currentStepIndex}
+                initial={reduce ? { opacity: 0 } : { opacity: 0, x: 12 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={reduce ? { opacity: 0 } : { opacity: 0, x: -12 }}
+                transition={{ duration: 0.2, ease: EASE }}
+                className="px-5 py-6"
+              >
+                <p className="font-mono text-[11px] text-muted-foreground">{number} · {step.subtitle}</p>
+                <h3 id="tour-title" className="mt-1 font-sign text-[2.6rem] font-extrabold uppercase leading-[0.9]">{step.title}</h3>
+                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{step.description}</p>
+                <dl className="mt-5 divide-y divide-foreground/15 border-y border-foreground/15">
+                  {step.points.map(([label, desc]) => (
+                    <div key={label} className="grid grid-cols-[8.5rem_1fr] gap-3 py-2.5">
+                      <dt className="eyebrow pt-0.5 !text-foreground">{label}</dt>
+                      <dd className="text-[13px] text-muted-foreground">{desc}</dd>
                     </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+                  ))}
+                </dl>
+              </motion.div>
+            </AnimatePresence>
 
-            {/* Modal Footer Controls */}
-            <div className="flex items-center justify-between px-6 py-4 bg-secondary/30 border-t border-border/40">
-              {/* Step indicator dots */}
-              <div className="flex items-center gap-1.5">
+            <div className="flex items-center justify-between gap-3 border-t border-foreground/15 px-5 py-3.5">
+              <div className="flex gap-1" aria-label="Steps">
                 {TOUR_STEPS.map((s, idx) => (
                   <button
-                    key={s.step}
+                    key={s.title}
+                    type="button"
                     onClick={() => setCurrentStepIndex(idx)}
-                    className={`h-2 rounded-full transition-all cursor-pointer ${
-                      idx === currentStepIndex
-                        ? 'w-6 bg-amber-500'
-                        : 'w-2 bg-muted-foreground/30 hover:bg-muted-foreground/60'
-                    }`}
-                    title={`Jump to Step ${s.step}`}
+                    className={`h-2.5 w-6 border border-foreground transition-colors ${idx === currentStepIndex ? 'bg-sticker-400' : idx < currentStepIndex ? 'bg-foreground' : 'bg-transparent'}`}
+                    aria-label={`Go to step ${idx + 1}`}
+                    aria-current={idx === currentStepIndex ? 'step' : undefined}
                   />
                 ))}
               </div>
-
-              {/* Navigation buttons */}
               <div className="flex items-center gap-2">
                 {currentStepIndex > 0 && (
-                  <button
-                    onClick={handlePrev}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-secondary border border-border/60 transition-colors cursor-pointer"
-                  >
-                    <ArrowLeft size={14} />
-                    <span>Back</span>
-                  </button>
+                  <Button variant="ghost" size="sm" onClick={handlePrev}>
+                    <ArrowLeft size={14} /> Back
+                  </Button>
                 )}
-
-                <button
-                  onClick={handleNext}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-black shadow-md hover:shadow-lg transition-all cursor-pointer"
-                >
-                  <span>{currentStepIndex === TOUR_STEPS.length - 1 ? 'Finish & Enter Ops' : 'Next'}</span>
-                  <ArrowRight size={14} />
-                </button>
+                <Button variant="primary" size="sm" onClick={handleNext}>
+                  {currentStepIndex === TOUR_STEPS.length - 1 ? 'Done' : 'Next'} <ArrowRight size={14} />
+                </Button>
               </div>
             </div>
           </motion.div>
