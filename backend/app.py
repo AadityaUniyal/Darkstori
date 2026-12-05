@@ -1,4 +1,4 @@
-"""DarkStori API application entry point."""
+"""Darkstori API application entry point."""
 
 import os
 from backend.api.routes import auth, catalog_sandbox, decision_loop, evidence, ingestion, stock, stores
@@ -7,6 +7,7 @@ import socketio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -27,7 +28,7 @@ from backend.database.connection import close_db, init_db  # noqa: E402
 async def lifespan(app: FastAPI):
     """Handle startup and shutdown events."""
     # Startup
-    logger.info("Starting DarkStori markdown decision API...")
+    logger.info("Starting Darkstori markdown decision API...")
     heartbeat_task = None
     listener_task = None
     outbox_task = None
@@ -38,11 +39,11 @@ async def lifespan(app: FastAPI):
             raise RuntimeError(
                 "CRITICAL: DEBUG=True is not allowed in production! Set DEBUG=False in .env"
             )
-        logger.info("[OK] Production configuration validated")
+        logger.info("Production configuration validated")
 
     # Initialize database
     await init_db()
-    logger.info("[OK] Database connected")
+    logger.info("Database connected")
 
     # Fresh development database: load the decision-loop sandbox (two clearly
     # labelled "Sandbox" stores with near-expiry batches and stock history).
@@ -55,7 +56,7 @@ async def lifespan(app: FastAPI):
             if not has_stores:
                 from backend.pipelines.seed_decision_sandbox import seed as seed_sandbox
                 logger.info("Fresh database detected; seeding the decision-loop sandbox")
-                logger.info("[OK] Sandbox seeded: %s", await seed_sandbox())
+                logger.info("Sandbox seeded: %s", await seed_sandbox())
         except Exception as seed_err:
             logger.warning(f"Sandbox seed skipped: {seed_err}")
 
@@ -68,11 +69,11 @@ async def lifespan(app: FastAPI):
         if engine.dialect.name == "postgresql":
             from backend.database.realtime_listener import start_realtime_listener
             listener_task = asyncio.create_task(start_realtime_listener(sio))
-            logger.info("[OK] Database listener background task spawned")
+            logger.info("Database listener background task spawned")
 
         # Initialize cache layer
         await redis_cache.init()
-        logger.info("[OK] Cache layer ready")
+        logger.info("Cache layer ready")
 
         # Start WebSocket heartbeat
         async def websocket_heartbeat():
@@ -86,7 +87,7 @@ async def lifespan(app: FastAPI):
                     await asyncio.sleep(25)
         
         heartbeat_task = asyncio.create_task(websocket_heartbeat())
-        logger.info("[OK] WebSocket heartbeat task spawned")
+        logger.info("WebSocket heartbeat task spawned")
 
         # Deliver transactional-outbox events (catalog price updates)
         from backend.services.catalog_webhook import build_http_sender, delivery_configured
@@ -97,18 +98,18 @@ async def lifespan(app: FastAPI):
                 AsyncSessionLocal,
                 build_http_sender(settings.CATALOG_WEBHOOK_URL, settings.CATALOG_WEBHOOK_SECRET),
             ))
-            logger.info("[OK] Outbox delivery worker spawned")
+            logger.info("Outbox delivery worker spawned")
         else:
             logger.info("Outbox delivery off: CATALOG_WEBHOOK_URL / CATALOG_WEBHOOK_SECRET not set; events stay pending")
     else:
-        logger.info("[OK] Serverless environment detected: skipping persistent background loops")
+        logger.info("Serverless environment detected: skipping persistent background loops")
 
-    logger.info("[OK] DarkStori API ready — configured markets: %s", len(settings.FOCUS_CITIES))
+    logger.info("Darkstori API ready — configured markets: %s", len(settings.FOCUS_CITIES))
 
     yield
 
     # Shutdown
-    logger.info("Shutting down DarkStori API...")
+    logger.info("Shutting down Darkstori API...")
 
     if heartbeat_task:
         logger.info("Cancelling WebSocket heartbeat task...")
@@ -134,21 +135,21 @@ async def lifespan(app: FastAPI):
             logger.info("Database listener task cancelled cleanly")
 
     await redis_cache.close()
-    logger.info("[OK] Cache layer closed")
+    logger.info("Cache layer closed")
 
     await close_db()
-    logger.info("[OK] Database disconnected")
+    logger.info("Database disconnected")
 
 
 # Initialize FastAPI app
 app = FastAPI(
-    title="DarkStori — Expiry Markdown Decisions",
+    title="Darkstori — Expiry Markdown Decisions",
     description=(
         "Nightly expiry-markdown loop for dark-store managers: near-expiry batches, "
         "a suggested price per store policy, apply/dismiss with an outbox to the "
         "storefront, recorded outcomes and measured impact."
     ),
-    version="3.0.0",
+    version="1.0.0",
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
     redoc_url="/api/redoc",
@@ -276,8 +277,8 @@ async def readiness_check():
     """Enhanced readiness check endpoint with component status."""
     health_status = {
         "status": "ready",
-        "version": "3.0.0",
-        "platform": "DarkStori — expiry markdown decisions",
+        "version": "1.0.0",
+        "platform": "Darkstori — expiry markdown decisions",
         "focus_cities": settings.FOCUS_CITIES,
         "components": {},
     }
@@ -320,8 +321,8 @@ async def metrics():
 async def root():
     """Root endpoint with API information."""
     return {
-        "message": "Darkstor — expiry markdown decision API",
-        "version": "3.0.0",
+        "message": "Darkstori — expiry markdown decision API",
+        "version": "1.0.0",
         "focus_cities": settings.FOCUS_CITIES,
         "docs": "/api/docs",
         "health_live": "/health/live",
@@ -381,9 +382,9 @@ async def latency_middleware(request, call_next):
 
 
 # Error handlers
-@app.exception_handler(HTTPException)
+@app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request, exc):
-    """Handle HTTP exceptions."""
+    """One error shape for every HTTP error, including the router's own 404 and 405."""
     return JSONResponse(
         status_code=exc.status_code,
         content={"error": exc.detail, "status_code": exc.status_code},

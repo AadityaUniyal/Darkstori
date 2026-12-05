@@ -1,7 +1,7 @@
 """Inbound storefront webhook: HMAC verification, tenant binding and idempotency.
 
 Runs against the real (in-memory) test database: the route looks the store up
-inside the organization named in ``X-Darkstor-Organization``, so a dummy
+inside the organization named in ``X-Darkstori-Organization``, so a dummy
 session cannot exercise it.
 """
 
@@ -52,8 +52,8 @@ async def _org_with_store():
 def _signed(payload: dict, org_id: int, secret: str = SECRET):
     body = json.dumps(payload).encode()
     signature = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-    return body, {"Content-Type": "application/json", "X-Darkstor-Signature": f"sha256={signature}",
-                  "X-Darkstor-Organization": str(org_id)}
+    return body, {"Content-Type": "application/json", "X-Darkstori-Signature": f"sha256={signature}",
+                  "X-Darkstori-Organization": str(org_id)}
 
 
 def _order(store_id: int, event_id: str) -> dict:
@@ -120,7 +120,7 @@ async def test_organization_header_is_required_and_scopes_the_store():
     body, headers = _signed(_order(store_id, "SP-SCOPE"), org_id)
     async with _client() as client:
         missing = await client.post(URL, content=body,
-                                    headers={k: v for k, v in headers.items() if k != "X-Darkstor-Organization"})
+                                    headers={k: v for k, v in headers.items() if k != "X-Darkstori-Organization"})
         body_other, headers_other = _signed(_order(store_id, "SP-SCOPE"), other_org)
         wrong_org = await client.post(URL, content=body_other, headers=headers_other)
     assert missing.status_code == 400

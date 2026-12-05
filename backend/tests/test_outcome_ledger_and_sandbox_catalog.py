@@ -121,7 +121,7 @@ SECRET = "s" * 40
 def _signed(body: bytes, event_id: str, timestamp: int | None = None, secret: str = SECRET) -> dict:
     t = str(timestamp or int(time.time()))
     v1 = hmac.new(secret.encode(), t.encode() + b"." + body, hashlib.sha256).hexdigest()
-    return {"X-Darkstor-Event-Id": event_id, "X-Darkstor-Signature": f"t={t},v1={v1}",
+    return {"X-Darkstori-Event-Id": event_id, "X-Darkstori-Signature": f"t={t},v1={v1}",
             "Content-Type": "application/json"}
 
 
@@ -146,7 +146,7 @@ async def test_sandbox_catalog_accepts_signed_events_once(catalog):
 @pytest.mark.parametrize("headers_for", [
     lambda body: _signed(body, "evt-bad-1", secret="x" * 40),                  # wrong secret
     lambda body: _signed(body, "evt-bad-2", timestamp=int(time.time()) - 900),  # replayed
-    lambda body: {**_signed(body, "evt-bad-3"), "X-Darkstor-Signature": "v1=abc"},  # malformed
+    lambda body: {**_signed(body, "evt-bad-3"), "X-Darkstori-Signature": "v1=abc"},  # malformed
 ])
 async def test_sandbox_catalog_rejects_unverified_deliveries(catalog, headers_for):
     body = b'{"product_name":"Curd"}'

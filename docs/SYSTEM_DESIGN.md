@@ -1,24 +1,21 @@
 # Darkstori system design
 
-**Status:** describes the code as of 4 December 2026. Every behaviour below is
+**Status:** describes the code as of 5 December 2026. Every behaviour below is
 implemented and, where marked, covered by tests. Planned work is listed
-separately under [Known gaps](#10-known-gaps) and [Evaluation](#9-evaluation),
-never mixed into the description of what exists. This document contains no
-latency or accuracy figures because none have been measured under a stated
-workload yet; section 8 says how they will be produced.
+separately under [Known gaps](#10-known-gaps), never mixed into the
+description of what exists. Measured figures appear only in
+[Evaluation](#9-evaluation), each with the script that produced it.
 
 ## 1. Scope and maturity
 
 | Component | Maturity | Notes |
 | --- | --- | --- |
 | Auth, tenancy, audit | Implemented, tested | JWT access + rotating refresh tokens, roles, session-level tenant isolation |
+| Stock ingestion and ledger | Implemented, tested | Snapshots become append-only movements; idempotency keys stored in Postgres; stale snapshots ignored |
 | Order-event ingestion | Implemented, tested | HMAC-signed webhook and authenticated API; idempotent on a unique constraint |
-| Expiry markdown decision loop | Implemented, tested | Rule-based recommendation, explicit decision state machine, transactional outbox, optimistic locking; UI at `/decisions` |
-| Dispatch batching | Algorithm implemented | Clarke-Wright savings over haversine distance at a fixed speed; no road network or live telemetry |
-| Slotting | Algorithm implemented | Simulated annealing on a built-in sample layout |
-| Demand forecasting | Prototype | Training pipeline exists; only a synthetic sanity check has been run |
-| Vision quality check | Prototype | Client-side colour analysis; item detection is simulated; no ML model |
-| Expansion, cannibalization, economics | Scenario tools | Heuristic models for exploration, not investment recommendations |
+| Expiry markdown decision loop | Implemented, tested | Rule or DP policy per store, explicit decision state machine, transactional outbox, optimistic locking, outcomes posted to the ledger; UI at `/decisions` |
+| Public sandbox | Implemented, tested | Shared sample workspace that reseeds itself; a stand-in catalog receiver so outbox delivery can be watched |
+| Demand forecasting | Evaluated offline | LightGBM backtest on a public dataset; not wired into the live policy |
 
 ## 2. Architecture
 
@@ -41,7 +38,8 @@ flowchart LR
 ```
 
 Schema changes go through Alembic (`backend/alembic/versions`, head
-`008_decisions_outbox_locking`). Shared databases are rejected at startup unless
+`011_drop_legacy_tables`, which removed the tables of features cut from the
+product). Shared databases are rejected at startup unless
 they are at the Alembic head.
 
 ## 3. Multi-tenancy
@@ -56,7 +54,7 @@ still cannot read or write another tenant's rows.
 | --- | --- |
 | Valid access token with an org claim | that organization |
 | Valid token without an org, missing token, invalid token, refresh token | `0` – the unassigned demo workspace (`organization_id IS NULL` rows only) |
-| Explicit allowlist (`/api/v1/auth/*` without a token, the signed webhook, public QR passport lookup) | none; these handlers scope their own queries |
+| Explicit allowlist (`/api/v1/auth/*` without a token, the signed webhook) | none; these handlers scope their own queries |
 
 **Read path** – `TenantScopedSession.execute` adds
 `with_loader_criteria(Model, Model.organization_id == tenant)` for every mapped
@@ -82,8 +80,9 @@ the store-ownership rule.
 - Access tokens are short-lived JWTs; refresh tokens are long-lived, stored by
   `jti`, rotated on use and revocable. Refresh tokens are rejected as API
   credentials.
-- Every `POST/PUT/PATCH/DELETE` route depends on `verify_token`; price, cash,
-  slotting and expansion commits also require a role (`require_roles`).
+- Every `POST/PUT/PATCH/DELETE` route depends on `verify_token`; applying a
+  markdown, recording an outcome, ingesting stock, changing a store's policy
+  and re-queuing a dead outbox event also require a role (`require_roles`).
 - A route-table test walks FastAPI's dependency graph and fails if a write route
   is reachable without `verify_token`, unless it is on an explicit, commented
   allowlist (login, registration, refresh, password reset, signed webhook).
@@ -93,7 +92,7 @@ the store-ownership rule.
 `POST /api/v1/ingestion/storefront/webhook/receive`
 
 1. Verify `HMAC-SHA256(body)` with a constant-time compare (hex or base64).
-2. Bind the organization from `X-Darkstor-Organization` as the tenant context.
+2. Bind the organization from `X-Darkstori-Organization` as the tenant context.
 3. Require the referenced store to belong to that organization.
 4. Insert into `order_events`, which has a unique constraint on
    `(organization_id, source, source_event_id)`. A concurrent duplicate that
@@ -101,8 +100,7 @@ the store-ownership rule.
 5. Write an audit row in the same transaction.
 
 The in-process dedup set is only a fast path and is updated after the commit;
-the database constraint is the source of truth. Analytics read `order_events`
-only; synthetic benchmark rows live in a separate `orders_synthetic` table.
+the database constraint is the source of truth.
 
 ## 6. Expiry markdown decision loop
 
@@ -125,13 +123,14 @@ in `dark_stores.markdown_policy` by an admin (`PUT
 - `dp`: a finite-horizon dynamic programme over (hours left, units on hand)
   that maximises expected revenue minus disposal cost
   (`backend/services/markdown_dp.py`). Demand per hour is the product's
-  full-price stock depletion at that store over the last 14 days (WMS stock
-  decreases in `stock_ledger`), scaled by a constant price elasticity (1.5,
+  full-price sales rate at that store over the last 14 days (`SOLD` movements
+  in `stock_ledger`, excluding sales recorded through markdown outcomes, which
+  were made at a discount), scaled by a constant price elasticity (1.5,
   from the FreshRetailNet-50K estimate) and a linear freshness penalty. The
   offline simulator calls the same solver, so the evaluated policy is the
   shipped one.
 - A `dp` store falls back to the rule, and says why, when the product has
-  fewer than 3 stock decreases over 24 h of history, the batch has no
+  fewer than 3 sales over 24 h of history, the batch has no
   freshness reading, or it has more than 500 units.
 - Whichever policy is active, the other is computed as a shadow and shown
   next to it, with the model's expected net revenue and leftover units for
@@ -191,14 +190,22 @@ instances never send the same row at once), POSTs them and records the result:
   `GET /decision-loop/outbox`; an admin can re-queue it.
 
 Requests are signed `HMAC-SHA256(secret, "<unix ts>." + body)` and carry
-`X-Darkstor-Event-Id`. Delivery is at-least-once (a crash between send and
+`X-Darkstori-Event-Id`. Delivery is at-least-once (a crash between send and
 commit re-sends), so receivers de-duplicate on the event id. With no
 `CATALOG_WEBHOOK_URL` / `CATALOG_WEBHOOK_SECRET` configured the worker does not
 start and events stay `pending`; the UI says so.
 
-**Outcomes.** `GET /decision-loop/impact` aggregates `completed` decisions
-only: operator-reported sold, wasted and remaining units. It makes no claim
-about avoided waste or causal effect.
+In the public sandbox (`PUBLIC_SANDBOX=true`) the worker delivers to
+`/api/v1/sandbox-catalog/receive`, a stand-in for a retailer's catalog that
+checks the signature, a five-minute replay window and the event id, so an
+applied price reaches `delivered` within seconds.
+
+**Outcomes.** Recording an outcome (sold, wasted, remaining units and the
+realized price) posts the units upstream has not already reported to
+`stock_ledger` (`WRITTEN_OFF`, then `SOLD`, then any unexplained remainder as
+`ADJUSTED`) and sets the batch to the remaining count, in the same transaction
+as the decision. `GET /decision-loop/impact` aggregates `completed` decisions
+only. It makes no claim about avoided waste or causal effect.
 
 ## 7. Realtime (Socket.IO)
 
@@ -217,12 +224,8 @@ everyone — and `enter_room` was never awaited, so rooms did not work at all.)
 | Engine | Method | Inputs today | Complexity |
 | --- | --- | --- | --- |
 | Markdown rule | Sigmoid of recorded freshness → discount | `product_batches` | O(1) per batch |
-| Markdown plan | Finite-horizon DP over (hour, stock), Poisson demand, shared by API and simulator | `product_batches`, WMS depletion in `stock_ledger`, elasticity prior | O(H · D · K · Q) per batch (§6) |
-| Dispatch batching | Clarke-Wright savings, capacity- and time-limited | haversine distance, fixed 18 km/h | O(n² log n) |
-| Slotting | Simulated annealing, exponential cooling | built-in sample layout and pick frequencies | O(iterations × swap cost) |
-| Pick route | 2-opt, in the browser on the main thread | ~11 sample waypoints | O(n²) per pass |
-| Rider clusters | k-means, in the browser | sample orders from the dispatch API | O(k · n · iterations) |
-| Catchment | Huff gravity model | configured candidate sites | O(sites × competitors) |
+| Markdown plan | Finite-horizon DP over (hour, stock), Poisson demand, shared by API and simulator | `product_batches`, `SOLD` movements in `stock_ledger`, elasticity prior | O(H · D · K · Q) per batch (§6) |
+| Forecast (offline) | LightGBM, Tweedie loss, features lagged ≥ 7 days | FreshRetailNet-50K | training on 50,000 series |
 
 ## 9. Evaluation
 
@@ -270,28 +273,23 @@ pass/fail thresholds against a staging deployment.
 operator outcomes recorded through the decision loop, ideally with some stores
 or SKUs held back on the current policy.
 
-`backend/ml/dry_run_benchmarks.py` (`/api/v1/ml/benchmark`) still trains on
-synthetic rows from a known formula and says so in its payload; it is a pipeline
-check, not forecast accuracy. `/api/v1/benchmarks/*` returns single-process
-engine timings for spotting regressions.
+The reports' JSON is served read-only at `GET /api/v1/evidence/{name}` and
+rendered on the Evidence screen.
 
 ## 10. Known gaps
 
 | Gap | Risk | Planned fix |
 | --- | --- | --- |
 | One platform-wide webhook secret; org header not covered by the signature | a secret holder can target any org | per-tenant secrets, signed org and timestamp, replay window |
-| Idempotency middleware lock is `get` then `set` | concurrent duplicates can both run | atomic `SET NX` in the cache layer |
-| Vision passports store freshness/weight that may not have been measured | passports overstate verification | nullable measurements and an explicit "not measured" state |
+| Idempotency middleware lock is `get` then `set` (atomic within one process, not across instances sharing Redis) | concurrent duplicates on two instances can both run | atomic `SET NX` in the cache layer |
 | Socket.IO identity is checked at connect only; a revoked or expired token keeps its connection until it drops | events reach a signed-out user for the life of the socket | periodic re-validation or disconnect on logout/revocation |
 | Core `UPDATE` statements and raw SQL bypass the batch version check (none touch `product_batches` today) | a future bulk job could interleave with an operator edit | keep batch writes on the ORM or add `version_id` to the `WHERE` |
 | The outbox worker holds its row locks while it sends (5 s timeout per event, 50 events per pass) | a slow receiver delays other events in that pass | claim-then-release with a lease column if receivers are slow |
-| Outcome recording does not move stock (sold/wasted units are not posted to `stock_ledger`) | inventory and reported outcomes can disagree | post outcome deltas to the ledger in the same transaction |
 | Four `BaseHTTPMiddleware` layers and a second token decode on every request | about 15 ms of plumbing per request even for an idempotent duplicate | rewrite tenant, rate-limit, latency and idempotency middleware as plain ASGI; decode the token once per request |
 | Forecast evaluated from one origin (one holdout week) | the 8.6 % improvement may not hold in other weeks | rolling-origin backtest over several weeks with a paired bootstrap interval |
 | Elasticity is estimated from observational discounts | the simulator prior may be biased (discounts follow slow sales) | randomised price tests or an instrument; per-category estimates |
 | Stores default to the age-only sigmoid rule; the plan is opt-in per store | the simulation says the rule over-discounts | compare recorded outcomes per policy (`markdown_decisions.policy`), then change the default |
-| The plan's demand is WMS stock depletion: it includes write-offs and is censored by stockouts | demand is over- or under-stated for some products | ingest order line items and estimate demand from sales, with stockout hours flagged |
+| The plan's demand is recorded sales, which are censored by stockouts | demand is understated for products that sell out | flag stockout hours and treat them as "at least this much" |
 | One elasticity (1.5) and one freshness penalty for every product | wrong discounts for very elastic or inelastic categories | per-category estimates from recorded markdown outcomes |
 | Markdowns are per batch, but quick-commerce listings price a SKU | a store with two batches of one SKU cannot show two prices | price at the SKU level and plan over the SKU's combined stock |
 | The plan assumes prices may rise again later; the API only ever lowers them | a later hour's plan may want a higher price it cannot set | add the current discount to the DP state (×9 states) if this shows up in outcomes |
-| Pages still on sample data (playbooks, inbound dock, portfolio, picker wave, markdown explorer) | visible but labelled "Simulation · sample data" | connect to recorded data or remove |

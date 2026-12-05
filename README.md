@@ -6,8 +6,9 @@ and why, sends the applied price to the storefront, and records what sold so the
 better.
 
 **Live:** [darkstori.vercel.app](https://darkstori.vercel.app) — press *Try the sandbox* (a shared
-sample workspace, reset daily). The API runs on a free instance that sleeps; the first request
-after a quiet spell takes about a minute, and the app says so while it wakes.
+sample workspace that resets itself when its batches run out or turn a day old). The API runs on a
+free instance that sleeps; the first request after a quiet spell takes about a minute, and the app
+says so while it wakes.
 
 > Honesty note: no real store runs Darkstori yet. Forecast accuracy is measured on a public
 > dataset, the policy comparison is a simulation, and the load test is local. Every figure in the
@@ -62,7 +63,8 @@ anyway.
   silently overwrite each other; explicit decision state machine (`backend/services/decisions.py`).
 - **Multi-tenant isolation.** A session-level tenant filter plus per-query organization checks;
   tests assert one workspace cannot read another's stock or decisions.
-- **Migrations as code.** Alembic revisions 000–010, run up → down → up on PostgreSQL 17 in CI.
+- **Migrations as code.** Alembic revisions 000–011, run up → down → up on PostgreSQL 17 in CI;
+  011 drops the tables of features cut from the product, and its downgrade restores them.
 
 **Pricing and ML**
 

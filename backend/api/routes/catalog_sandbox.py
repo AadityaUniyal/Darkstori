@@ -36,33 +36,33 @@ def _parse_signature(header: str) -> tuple[str, str]:
 @router.post("/receive")
 async def receive_price_event(
     request: Request,
-    x_darkstor_event_id: str = Header(..., alias="X-Darkstor-Event-Id"),
-    x_darkstor_signature: str = Header(..., alias="X-Darkstor-Signature"),
+    x_darkstori_event_id: str = Header(..., alias="X-Darkstori-Event-Id"),
+    x_darkstori_signature: str = Header(..., alias="X-Darkstori-Signature"),
 ):
     secret = settings.CATALOG_WEBHOOK_SECRET
     if len(secret) < 32:
         raise HTTPException(status_code=503, detail="Sandbox catalog is not configured")
     body = await request.body()
-    timestamp, received = _parse_signature(x_darkstor_signature)
+    timestamp, received = _parse_signature(x_darkstori_signature)
     if not timestamp.isdigit() or abs(time.time() - int(timestamp)) > REPLAY_WINDOW_SECONDS:
         raise HTTPException(status_code=401, detail="Signature timestamp outside the replay window")
     expected = hmac.new(secret.encode(), timestamp.encode() + b"." + body, hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected, received):
         raise HTTPException(status_code=401, detail="Invalid signature")
 
-    if x_darkstor_event_id in _SEEN:
-        return {"status": "duplicate", "event_id": x_darkstor_event_id}
+    if x_darkstori_event_id in _SEEN:
+        return {"status": "duplicate", "event_id": x_darkstori_event_id}
     try:
         event = json.loads(body)
     except ValueError:
         raise HTTPException(status_code=400, detail="Body is not JSON")
-    _SEEN[x_darkstor_event_id] = time.time()
+    _SEEN[x_darkstori_event_id] = time.time()
     while len(_SEEN) > _SEEN_LIMIT:
         _SEEN.popitem(last=False)
     pricing = event.get("pricing") or {}
     return {
         "status": "accepted",
-        "event_id": x_darkstor_event_id,
+        "event_id": x_darkstori_event_id,
         "catalog": "darkstori-sandbox-catalog",
         "product_name": event.get("product_name"),
         "new_price": pricing.get("new_price"),

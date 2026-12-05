@@ -297,16 +297,16 @@ async def test_signed_webhook_is_tenant_bound_and_idempotent(monkeypatch):
     raw = json.dumps({"event": "order.created", "source": "unit", "id": event_id,
                       "data": {"store_id": store_id, "total_amount": 250.0}}).encode()
     signed = {"Content-Type": "application/json",
-              "X-Darkstor-Signature": "sha256=" + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()}
+              "X-Darkstori-Signature": "sha256=" + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()}
     url = "/api/v1/ingestion/storefront/webhook/receive"
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        first = await client.post(url, content=raw, headers={**signed, "X-Darkstor-Organization": str(victim_id)})
-        replay = await client.post(url, content=raw, headers={**signed, "X-Darkstor-Organization": str(victim_id)})
-        cross_org = await client.post(url, content=raw, headers={**signed, "X-Darkstor-Organization": str(attacker_id)})
+        first = await client.post(url, content=raw, headers={**signed, "X-Darkstori-Organization": str(victim_id)})
+        replay = await client.post(url, content=raw, headers={**signed, "X-Darkstori-Organization": str(victim_id)})
+        cross_org = await client.post(url, content=raw, headers={**signed, "X-Darkstori-Organization": str(attacker_id)})
         forged = await client.post(url, content=raw, headers={
-            "Content-Type": "application/json", "X-Darkstor-Organization": str(victim_id),
-            "X-Darkstor-Signature": "sha256=" + "0" * 64})
+            "Content-Type": "application/json", "X-Darkstori-Organization": str(victim_id),
+            "X-Darkstori-Signature": "sha256=" + "0" * 64})
 
     assert first.status_code == 200 and first.json()["status"] == "success", first.text
     assert replay.json()["status"] == "duplicate_ignored"

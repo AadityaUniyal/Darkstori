@@ -459,10 +459,10 @@ async def test_storefront_webhook(
 
     headers = {
         "Content-Type": "application/json",
-        "X-Darkstor-Event-Id": f"test-{timestamp}",
-        "X-Darkstor-Event-Type": item.event_type,
-        "X-Darkstor-Timestamp": timestamp,
-        "X-Darkstor-Signature": catalog_webhook.sign(body, timestamp, item.hmac_secret),
+        "X-Darkstori-Event-Id": f"test-{timestamp}",
+        "X-Darkstori-Event-Type": item.event_type,
+        "X-Darkstori-Timestamp": timestamp,
+        "X-Darkstori-Signature": catalog_webhook.sign(body, timestamp, item.hmac_secret),
     }
 
     start_time = time.perf_counter()
@@ -506,7 +506,7 @@ async def test_storefront_webhook(
         "status_code": code,
         "target_url": item.webhook_url,
         "event_type": item.event_type,
-        "hmac_signature": headers["X-Darkstor-Signature"],
+        "hmac_signature": headers["X-Darkstori-Signature"],
         "latency_ms": latency_ms,
         "timestamp": now.isoformat(),
         "detail": detail,
@@ -523,9 +523,9 @@ _PROCESSED_WEBHOOK_EVENTS = set()
 async def receive_inbound_storefront_webhook(
     request: Request,
     db: AsyncSession = Depends(get_db),
-    x_darkstor_signature: Optional[str] = Header(None, alias="X-Darkstor-Signature"),
+    x_darkstori_signature: Optional[str] = Header(None, alias="X-Darkstori-Signature"),
     x_shopify_hmac_sha256: Optional[str] = Header(None, alias="X-Shopify-Hmac-SHA256"),
-    x_darkstor_organization: Optional[int] = Header(None, alias="X-Darkstor-Organization"),
+    x_darkstori_organization: Optional[int] = Header(None, alias="X-Darkstori-Organization"),
 ):
     """
     Receives and cryptographically verifies live inbound webhook events from external ERP/Storefronts
@@ -534,8 +534,8 @@ async def receive_inbound_storefront_webhook(
     """
     if len(settings.INBOUND_WEBHOOK_SECRET) < 32:
         raise HTTPException(status_code=503, detail="Inbound webhook integration is not configured")
-    if not x_darkstor_organization or x_darkstor_organization <= 0:
-        raise HTTPException(status_code=400, detail="X-Darkstor-Organization is required")
+    if not x_darkstori_organization or x_darkstori_organization <= 0:
+        raise HTTPException(status_code=400, detail="X-Darkstori-Organization is required")
 
     raw_body = await request.body()
     if not raw_body:
@@ -547,7 +547,7 @@ async def receive_inbound_storefront_webhook(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Malformed JSON in webhook body.")
 
     # 1. Signature Verification
-    signature_header = x_darkstor_signature or x_shopify_hmac_sha256
+    signature_header = x_darkstori_signature or x_shopify_hmac_sha256
     if not signature_header:
         raise HTTPException(status_code=401, detail="Missing webhook signature")
     secret_key = settings.INBOUND_WEBHOOK_SECRET.encode("utf-8")
@@ -566,7 +566,7 @@ async def receive_inbound_storefront_webhook(
     # is verified, bind the organization so every query and write below is
     # isolated by the same session-level tenant filter as normal requests.
     from backend.core.tenant import set_current_tenant_id
-    set_current_tenant_id(x_darkstor_organization)
+    set_current_tenant_id(x_darkstori_organization)
 
     raw_event_type = body_json.get("event") or body_json.get("topic") or "created"
     event_type = str(raw_event_type).lower().split(".")[-1]
@@ -583,13 +583,13 @@ async def receive_inbound_storefront_webhook(
     customer_pincode = order_data.get("pincode") or order_data.get("shipping_pincode")
     total_amount = order_data.get("total_amount") or order_data.get("total_price")
     store = await db.scalar(
-        select(DarkStore).where(DarkStore.id == store_id, DarkStore.organization_id == x_darkstor_organization)
+        select(DarkStore).where(DarkStore.id == store_id, DarkStore.organization_id == x_darkstori_organization)
     )
     if not store:
         raise HTTPException(status_code=404, detail="Store not found in this workspace")
 
     # 3. Idempotent Deduplication Check
-    event_dedup_key = f"{x_darkstor_organization}:{source}:{source_event_id}"
+    event_dedup_key = f"{x_darkstori_organization}:{source}:{source_event_id}"
     if event_dedup_key in _PROCESSED_WEBHOOK_EVENTS:
         return {
             "status": "duplicate_ignored",
@@ -603,7 +603,7 @@ async def receive_inbound_storefront_webhook(
         if hasattr(db, "scalar"):
             existing_event = await db.scalar(
                 select(OrderEvent).where(
-                    OrderEvent.organization_id == x_darkstor_organization,
+                    OrderEvent.organization_id == x_darkstori_organization,
                     OrderEvent.source == source,
                     OrderEvent.source_event_id == source_event_id,
                 )
@@ -611,7 +611,7 @@ async def receive_inbound_storefront_webhook(
         elif hasattr(db, "execute"):
             res = await db.execute(
                 select(OrderEvent).where(
-                    OrderEvent.organization_id == x_darkstor_organization,
+                    OrderEvent.organization_id == x_darkstori_organization,
                     OrderEvent.source == source,
                     OrderEvent.source_event_id == source_event_id,
                 )
@@ -631,7 +631,7 @@ async def receive_inbound_storefront_webhook(
 
     # 4. Insert Ingested Order Record
     new_event = OrderEvent(
-        organization_id=x_darkstor_organization,
+        organization_id=x_darkstori_organization,
         store_id=store_id,
         source=source,
         source_event_id=source_event_id,
@@ -646,7 +646,7 @@ async def receive_inbound_storefront_webhook(
 
     # 5. Commit Audit Log Entry
     audit = AuditLog(
-        organization_id=x_darkstor_organization,
+        organization_id=x_darkstori_organization,
         user_id=None,
         action="INBOUND_WEBHOOK_INGESTED",
         target_table="order_events",

@@ -8,9 +8,9 @@ catalog from disagreeing when either side fails.
 
 Signature scheme (receivers should verify it and de-duplicate on event id):
 
-    X-Darkstor-Event-Id:   <uuid>
-    X-Darkstor-Timestamp:  <unix seconds>
-    X-Darkstor-Signature:  t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>." + body)>
+    X-Darkstori-Event-Id:   <uuid>
+    X-Darkstori-Timestamp:  <unix seconds>
+    X-Darkstori-Signature:  t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>." + body)>
 
 Signing the timestamp lets a receiver reject replays outside a short window.
 """
@@ -76,11 +76,11 @@ def build_http_sender(url: str, secret: str, timeout_seconds: float = 5.0,
         timestamp = str(int(time.time()))
         headers = {
             "Content-Type": "application/json",
-            "User-Agent": "Darkstor-Outbox/1.0",
-            "X-Darkstor-Event-Id": event.event_id,
-            "X-Darkstor-Event-Type": event.event_type,
-            "X-Darkstor-Timestamp": timestamp,
-            "X-Darkstor-Signature": sign(body, timestamp, secret),
+            "User-Agent": "Darkstori-Outbox/1.0",
+            "X-Darkstori-Event-Id": event.event_id,
+            "X-Darkstori-Event-Type": event.event_type,
+            "X-Darkstori-Timestamp": timestamp,
+            "X-Darkstori-Signature": sign(body, timestamp, secret),
         }
         try:
             if client is not None:

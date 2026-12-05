@@ -11,41 +11,42 @@ away; discounts are decided by feel, late, or not at all.
 
 ## Scope
 
-Kept: the markdown queue, stock and expiry, results, stores and setup, and the
-evidence for how pricing works. Everything else (expansion, competition, unit
+Kept: the markdown queue, stock and its ledger, stores and their pricing
+policy, data connections, and the evidence for how pricing works. Everything
+else that earlier versions carried (site selection, competitor tracking, unit
 economics, playbooks, dispatch, floor layout, picker terminal, packing QA) was
-removed: each belonged to a different product and none had real data.
+removed, and migration `011` dropped its tables: each belonged to a different
+product and none had real data.
 
 | Screen | Purpose |
 |---|---|
-| Tonight | Batches expiring within 24 h, a suggested price, the reason; apply or dismiss |
-| Stock | Every batch per store with expiry, from the stock ledger |
-| Results | Waste and recovered revenue over time, by store and by policy |
-| Setup | Stores, the pricing policy per store, data connections (CSV, webhook) |
-| Evidence | Forecast backtest, policy simulation, decision-queue latency |
+| Tonight | Batches expiring within 24 h, a suggested price and its reasoning; apply, dismiss, record the outcome; results so far |
+| Stock | Every batch per store with expiry and its movement ledger |
+| Evidence | Forecast backtest, policy simulation, load test, each with caveats |
 
-## Why it is hard (and what we build for each part)
+Each store's pricing policy is set in a panel on Tonight; storefront
+connection settings open from the top bar.
 
-| Difficulty | What we build | Done when |
-|---|---|---|
-| Stock changes arrive from other systems, sometimes twice | Append-only stock ledger; ingestion keyed so a repeat changes nothing | Importing the same file twice leaves stock unchanged; on-hand is derived from events |
-| Sold-out hours hide true demand | Demand model that treats a sold-out hour as "at least this much" | Backtest on a later period beats seasonal-naive; 80% intervals cover ~80% |
-| Sales per item per store are sparse | Partial pooling across stores and items | Same backtest, per-segment errors reported |
-| Price response is unknown | Pricing plan over remaining shelf life, with guardrails (floor price, max discount); small logged price variations inside guardrails | Every decision stores context, chosen price, policy version, and its probability |
-| No clean A/B test | Shadow mode for the other policy; offline policy evaluation (IPS, self-normalised IPS, doubly robust), checked first in the simulator where the truth is known | Estimator recovers the simulator's true value within its interval |
-| Prices must land once, before a deadline | Transactional apply with an outbox, retries, per-store local deadlines | Outbox delivery is idempotent under retry; deadline tests in store-local time |
+## Why it is hard (and what each part needs)
 
-## Order of work
+| Difficulty | What to build | Done when | Status |
+|---|---|---|---|
+| Stock changes arrive from other systems, sometimes twice | Append-only ledger; ingestion keyed so a repeat changes nothing | Importing the same file twice leaves stock unchanged; on-hand is derived from movements | Done |
+| Prices must land once, and the database and catalog must agree | Transactional apply with an outbox, signed delivery and retries | Delivery is idempotent under retry; a failed commit sends nothing | Done |
+| Outcomes must feed back | Outcome posts sold and wasted units to the ledger; discounted sales kept out of the full-price rate | Stock after an outcome equals the reported remainder | Done |
+| Sold-out hours hide true demand | Demand estimate that treats a sold-out hour as "at least this much" | Backtest on a later period beats seasonal-naive; 80 % intervals cover about 80 % | Next |
+| Sales per item per store are sparse | Partial pooling across stores and items | Same backtest, per-segment errors reported | Later |
+| Price response is unknown | Small logged price variations inside guardrails (floor price, max discount) | Every decision stores context, chosen price, policy version and its probability | Partly: policy and inputs are stored, probabilities are not |
+| No clean A/B test | Shadow policy (done); offline policy evaluation (IPS, self-normalised IPS, doubly robust), checked first in the simulator where the truth is known | The estimator recovers the simulator's true value within its interval | Next |
 
-1. Cut the extra modules (frontend, backend, tests).
-2. Stock ledger and the Stock screen on real batches. Database: Neon Postgres,
-   schema changes through Alembic, tried on a Neon branch before the main branch.
-3. Decision logging with probabilities; shadow mode everywhere.
-4. Demand model with sold-out correction; backtest.
-5. Offline policy evaluation; Results and Evidence screens.
-6. Real evidence: a public perishables dataset (check contents and licence first)
-   and, if a store owner can be reached, a small pilot.
-7. Write-up: README results table, limitations, a technical article.
+## Next, in order
+
+1. Log a propensity with every decision, so recorded outcomes can be used for
+   off-policy evaluation.
+2. Demand estimate with sold-out correction, backtested on a later period.
+3. Off-policy evaluation of rule vs plan from logged decisions; a Results
+   view by store and policy.
+4. A pilot store's real sales and markdown outcomes, if one can be reached.
 
 ## Honesty rules
 
@@ -60,10 +61,9 @@ price label and the reduced-price sticker.
 
 - Surfaces: label paper and ink, hairline rules, square corners; a night mode
   for the late shift.
-- Colour: ink, paper, fresh teal for healthy stock, sticker coral for markdowns,
-  amber for "act soon". No gradients-on-cards, no glass.
+- Colour: ink and paper, sticker yellow reserved for markdown prices, amber for
+  "act soon". No gradients on cards, no glass.
 - Type: a condensed signage face for numbers and headlines, a clean grotesk for
-  UI, a mono for codes and data, an italic serif for rare editorial accents.
-- Motion: the landing page treats scroll as the clock (6 pm to midnight) while
-  one crate ages, gets marked down and sells; app screens move quickly and
-  quietly.
+  UI, a mono for codes and data.
+- Motion: app screens change instantly and quietly; the landing page carries
+  the only storytelling motion.

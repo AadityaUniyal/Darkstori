@@ -432,11 +432,11 @@ async def test_http_sender_signs_timestamp_and_body():
                             payload={"b": 2, "a": 1})
         assert await send(event) == (True, 200, None, False)
         headers = seen["headers"]
-        assert headers["X-Darkstor-Event-Id"] == "evt-1"
+        assert headers["X-Darkstori-Event-Id"] == "evt-1"
         assert seen["body"] == canonical_body({"a": 1, "b": 2})
-        timestamp = headers["X-Darkstor-Timestamp"]
+        timestamp = headers["X-Darkstori-Timestamp"]
         expected = hmac.new(secret.encode(), timestamp.encode() + b"." + seen["body"], hashlib.sha256).hexdigest()
-        assert headers["X-Darkstor-Signature"] == f"t={timestamp},v1={expected}"
+        assert headers["X-Darkstori-Signature"] == f"t={timestamp},v1={expected}"
 
         seen["status"] = 500
         assert (await send(event))[3] is True    # server error: retry
