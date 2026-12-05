@@ -26,6 +26,12 @@ from backend.database.connection import AsyncSessionLocal, init_db
 class TestPasswordHashing:
     """Tests for bcrypt password hashing and verification."""
 
+    def test_passwords_longer_than_bcrypts_72_byte_limit_still_verify(self):
+        long_password = "A" * 150 + "SecretPassword123!"
+        hashed = hash_password(long_password)
+        assert verify_password(long_password, hashed) is True
+        assert verify_password("WrongPassword", hashed) is False
+
     def test_hash_and_verify_success(self):
         """Valid password matches its hashed representation."""
         plain = "SuperSecurePassword123!"
@@ -87,9 +93,16 @@ class TestJWTTokenCreationAndDecoding:
             decode_token(token)
         assert excinfo.value.status_code == 401
 
+    def test_unsigned_alg_none_token_is_rejected(self):
+        """A forged token that declares alg=none and carries no signature."""
+        forged = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJhZG1pbiJ9."
+        with pytest.raises(HTTPException) as excinfo:
+            decode_token(forged)
+        assert excinfo.value.status_code == 401
+
 
 class TestRoleBasedAccessControl:
-    """Tests for role verification (Admin, Analyst, Dispatcher)."""
+    """Tests for role verification."""
 
     @pytest.mark.asyncio
     async def test_verify_admin_allowed(self):

@@ -1,3 +1,5 @@
+"""Storefront webhook URLs: internal and metadata addresses are refused (SSRF), and errors leak no detail."""
+
 import pytest
 from fastapi.testclient import TestClient
 from backend.app import app
