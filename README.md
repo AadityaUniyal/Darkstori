@@ -52,6 +52,12 @@ anyway.
 - **Transactional outbox.** Applying a markdown writes the decision and the outbound price event
   in one transaction; a worker delivers it at least once with HMAC-signed, timestamped webhooks
   (`backend/services/outbox.py`, `catalog_webhook.py`).
+- **A closed loop.** Recording a batch's outcome writes its `WRITTEN_OFF` and `SOLD` movements
+  (only the units upstream has not already reported) and sets stock to the reported remainder.
+  Discounted markdown-window sales are kept out of the full-price demand estimate.
+- **Delivery you can watch.** In the public sandbox the outbox delivers to a stand-in catalog
+  receiver that verifies the signature, a five-minute replay window and the event id, so an
+  applied price shows *delivered* in the queue seconds later.
 - **Concurrency control.** Optimistic locking (`version_id`) on batches so two managers cannot
   silently overwrite each other; explicit decision state machine (`backend/services/decisions.py`).
 - **Multi-tenant isolation.** A session-level tenant filter plus per-query organization checks;

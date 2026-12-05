@@ -96,9 +96,13 @@ function AppContent() {
   useEffect(() => {
     if (!inApp) return undefined;
     const prefetch = () => { loadDecisions(); loadStock(); loadBenchmarks(); };
-    const idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 300));
-    const handle = idle(prefetch);
-    return () => (window.cancelIdleCallback || clearTimeout)(handle);
+    // The deadline makes it run even when the tab is busy or in the background.
+    if (window.requestIdleCallback) {
+      const handle = window.requestIdleCallback(prefetch, { timeout: 2000 });
+      return () => window.cancelIdleCallback(handle);
+    }
+    const handle = setTimeout(prefetch, 300);
+    return () => clearTimeout(handle);
   }, [inApp]);
 
   // A new screen starts at its top, not at the previous screen's scroll depth.
