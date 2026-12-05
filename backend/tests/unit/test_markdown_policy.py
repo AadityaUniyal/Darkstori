@@ -16,7 +16,7 @@ from backend.tests.unit.test_decision_loop_outbox_realtime import (  # noqa: F40
     _bearer, _client, _seed, real_auth_and_clean_tenant,
 )
 
-HISTORY = mp.depletion_estimate(units_depleted=24, depletion_events=6, history_hours=48)  # 0.5 units/h
+HISTORY = mp.DemandEstimate(units_per_hour=0.5, source="censored_poisson", depletion_events=6, history_hours=48)
 
 
 def _recommend(**overrides):
@@ -40,12 +40,12 @@ def test_without_sales_history_the_plan_falls_back_to_the_rule_and_says_why():
     result = _recommend(demand=mp.DemandEstimate(units_per_hour=None))
     assert result["policy"] == "sigmoid"
     assert result["discount"] == calculate_sigmoid_discount(0.4)
-    assert "No recorded stock depletion" in result["fallback_reason"]
+    assert "No recorded sales" in result["fallback_reason"]
     assert result["shadow"] is None and result["model"] is None
 
 
 def test_thin_history_is_not_trusted():
-    thin = mp.depletion_estimate(units_depleted=10, depletion_events=2, history_hours=10)
+    thin = mp.DemandEstimate(units_per_hour=1.0, depletion_events=2, history_hours=10)
     assert not thin.usable
     assert "Too little sales history" in _recommend(demand=thin)["fallback_reason"]
 
@@ -59,7 +59,7 @@ def test_rule_stores_still_get_the_plan_as_a_shadow():
     result = _recommend(policy_setting="sigmoid")
     assert result["policy"] == "sigmoid" and result["fallback_reason"] is None
     assert result["shadow"]["policy"] == "dp"
-    assert result["model"]["assumptions"]["demand_source"] == "wms_stock_depletion"
+    assert result["model"]["assumptions"]["demand_source"] == "censored_poisson"
 
 
 def test_missing_freshness_blocks_any_discount():
@@ -68,7 +68,7 @@ def test_missing_freshness_blocks_any_discount():
 
 
 def test_ample_demand_means_hold_price_while_the_rule_still_discounts():
-    fast = mp.depletion_estimate(units_depleted=20 * 48, depletion_events=40, history_hours=48)  # 20 units/h
+    fast = mp.DemandEstimate(units_per_hour=20.0, depletion_events=40, history_hours=48)
     result = _recommend(demand=fast)
     assert result["discount"] == 0.0
     assert result["shadow"]["discount"] > 0.5  # the age-only rule gives most of the price away
@@ -90,6 +90,9 @@ async def _set_policy_and_history(store_id: int, product: str, policy: str, unit
     async with AsyncSessionLocal() as db:
         store = await db.get(DarkStore, store_id)
         store.markdown_policy = policy
+        db.add(StockLedger(store_id=store_id, organization_id=store.organization_id, sku_name=product,
+                           quantity_changed=units_per_event * events + 10, reason="WMS_RESTOCK",
+                           event_type="RECEIVED", created_at=now - timedelta(hours=56)))
         for i in range(events):
             db.add(StockLedger(store_id=store_id, organization_id=store.organization_id, sku_name=product,
                                quantity_changed=-units_per_event, reason="WMS_SYNC_ADJUSTMENT", event_type="SOLD",
@@ -112,7 +115,8 @@ async def test_queue_and_apply_use_the_stores_plan_and_record_it():
         res = await client.get("/api/v1/decision-loop/", params={"city": city}, headers=_bearer(org_id))
         item = next(r for r in res.json()["recommendations"] if r["batch_id"] == batch_id)
         assert item["policy"] == "dp" and item["policy_setting"] == "dp"
-        assert item["model"]["assumptions"]["depletion_events"] == 6
+        assert item["model"]["assumptions"]["sale_intervals"] == 6
+        assert item["model"]["assumptions"]["time_of_day_profile"] is True
         assert item["shadow"]["policy"] == "sigmoid"
         assert item["can_apply"]
 
@@ -156,7 +160,7 @@ async def test_another_stores_history_is_not_used():
         res = await client.get("/api/v1/decision-loop/", params={"city": city}, headers=_bearer(org_id))
     item = next(r for r in res.json()["recommendations"] if r["batch_id"] == batch_id)
     assert item["policy"] == "sigmoid"
-    assert "No recorded stock depletion" in item["fallback_reason"]
+    assert "No recorded sales" in item["fallback_reason"]
 
 
 @pytest.mark.asyncio
@@ -184,7 +188,7 @@ async def test_only_admins_of_the_store_organization_can_switch_policy():
     async with AsyncSessionLocal() as db:
         audit = await db.scalar(select(AuditLog).where(
             AuditLog.action == "MARKDOWN_POLICY_CHANGE", AuditLog.target_id == store_id))
-    assert audit.previous_state == {"markdown_policy": "sigmoid"}
+    assert audit.previous_state == {"markdown_policy": "sigmoid", "exploration_rate": 0.0}
     assert audit.new_state["markdown_policy"] == "dp"
 
 

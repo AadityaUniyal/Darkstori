@@ -1,8 +1,7 @@
 """Authenticated ingestion endpoints for operator-owned operational events."""
 
+import asyncio
 from datetime import datetime, timezone
-import hashlib
-import hmac
 import ipaddress
 import json
 import logging
@@ -21,8 +20,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.core.config import settings
 from backend.core.security import require_roles
 from backend.database.connection import get_db
-from backend.database.models.models import AuditLog, DarkStore, OrderEvent, ProductBatch, StockLedger, User
-from backend.services import catalog_webhook, stock_ledger
+from backend.database.models.models import (
+    AuditLog, DarkStore, OrderEvent, Organization, ProductBatch, StockLedger, User,
+)
+from backend.services import catalog_webhook, inbound_webhook, stock_ledger
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -137,6 +138,8 @@ class BatchSyncIn(BaseModel):
         return value.strip()
 
 
+# A first delivery of a snapshot can race a duplicate to create its batch.
+SNAPSHOT_RACE_ATTEMPTS = 4
 INGEST_ROLES = ("admin", "regional_head", "store-gm", "store_gm", "gm")
 
 
@@ -198,6 +201,10 @@ async def ingest_order_event(
     record = OrderEvent(organization_id=organization_id, **event.model_dump())
     db.add(record)
     try:
+        # The INSERT returns id and received_at; read them before COMMIT expires
+        # the instance, instead of a refresh that costs three more round trips.
+        await db.flush()
+        accepted = {"id": record.id, "status": "accepted", "received_at": record.received_at}
         await db.commit()
     except IntegrityError:
         # A concurrent request inserted the same event between our check and
@@ -207,8 +214,7 @@ async def ingest_order_event(
         response.status_code = status.HTTP_200_OK
         return {"id": existing.id if existing else None, "status": "duplicate",
                 "received_at": existing.received_at if existing else None}
-    await db.refresh(record)  # load the server-generated received_at
-    return {"id": record.id, "status": "accepted", "received_at": record.received_at}
+    return accepted
 
 
 def _batch_result(batch: ProductBatch, item: BatchSyncIn, status_: str, now: datetime, moved: StockLedger | None) -> dict:
@@ -350,14 +356,6 @@ async def sync_inventory_batch(
     """Apply one batch stock snapshot. Retrying with the same ``event_id`` changes nothing."""
     organization_id = _organization_id(payload)
     user_id = await _user_id_if_present(db, payload)
-    try:
-        result = await _apply_snapshot(db, item, organization_id, user_id, datetime.utcnow())
-    except stock_ledger.LedgerConflict as exc:
-        raise HTTPException(
-            status_code=409, detail=f"event_id {item.event_id} was already used for a different payload",
-        ) from exc
-    if result.get("replayed"):
-        return result
 
     async def retry():
         if not item.event_id:
@@ -367,7 +365,27 @@ async def sync_inventory_batch(
             return None
         return stock_ledger.replay(receipt, stock_ledger.payload_hash(item.model_dump(mode="json")))
 
-    return await _commit_or_replay(db, retry) or result
+    conflict = HTTPException(status_code=409, detail=f"event_id {item.event_id} was already used for a different payload")
+    try:
+        for attempt in range(SNAPSHOT_RACE_ATTEMPTS):
+            try:
+                result = await _apply_snapshot(db, item, organization_id, user_id, datetime.utcnow())
+                break
+            except IntegrityError:
+                # A concurrent delivery created this batch first (unique batch code):
+                # answer with its stored result, or apply ours on top of its batch.
+                await db.rollback()
+                replayed = await retry()
+                if replayed is not None:
+                    return replayed
+                if attempt == SNAPSHOT_RACE_ATTEMPTS - 1:
+                    raise HTTPException(status_code=409, detail="Conflicting concurrent stock update, retry")
+                await asyncio.sleep(0.02 * (attempt + 1))  # let the winner commit
+        if result.get("replayed"):
+            return result
+        return await _commit_or_replay(db, retry) or result
+    except stock_ledger.LedgerConflict as exc:
+        raise conflict from exc
 
 
 @router.post("/inventory/batches/bulk", status_code=status.HTTP_200_OK)
@@ -397,20 +415,6 @@ async def sync_inventory_batches_bulk(
 
     user_id = await _user_id_if_present(db, payload)
     now = datetime.utcnow()
-    results = []
-    try:
-        for item in batches:
-            results.append(await _apply_snapshot(db, item, organization_id, user_id, now))
-    except stock_ledger.LedgerConflict as exc:
-        await db.rollback()
-        raise HTTPException(status_code=409, detail=f"{exc} was already used for a different payload") from exc
-    except HTTPException:
-        await db.rollback()
-        raise
-
-    summary = {"total": len(results), "synced": results}
-    if request_key:
-        stock_ledger.record_receipt(db, organization_id, "bulk", request_key, digest, summary)
 
     async def retry():
         if not request_key:
@@ -418,6 +422,27 @@ async def sync_inventory_batches_bulk(
         receipt = await stock_ledger.find_receipt(db, organization_id, "bulk", request_key)
         return stock_ledger.replay(receipt, digest) if receipt else None
 
+    results = []
+    try:
+        for item in batches:
+            results.append(await _apply_snapshot(db, item, organization_id, user_id, now))
+    except stock_ledger.LedgerConflict as exc:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail=f"{exc} was already used for a different payload") from exc
+    except IntegrityError:
+        # A concurrent upload created one of these batches first.
+        await db.rollback()
+        replayed = await retry()
+        if replayed is not None:
+            return replayed
+        raise HTTPException(status_code=409, detail="Conflicting concurrent stock update, retry")
+    except HTTPException:
+        await db.rollback()
+        raise
+
+    summary = {"total": len(results), "synced": results}
+    if request_key:
+        stock_ledger.record_receipt(db, organization_id, "bulk", request_key, digest, summary)
     return await _commit_or_replay(db, retry) or summary
 
 
@@ -514,6 +539,65 @@ async def test_storefront_webhook(
     }
 
 
+def _signing_status(org: Organization) -> dict:
+    rotated = org.inbound_webhook_secret_rotated_at
+    return {
+        "organization_id": org.id,
+        "configured": bool(org.inbound_webhook_secret),
+        "rotated_at": rotated.isoformat() if rotated else None,
+        "signature": "X-Darkstori-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, \"<t>.<org id>.<raw body>\")>",
+        "organization_header": f"X-Darkstori-Organization: {org.id}",
+        "tolerance_seconds": inbound_webhook.TOLERANCE_SECONDS,
+    }
+
+
+async def _caller_organization(db: AsyncSession, payload: dict) -> Organization:
+    org = await db.get(Organization, _organization_id(payload))
+    if org is None:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    return org
+
+
+@router.get("/storefront/webhook/secret")
+async def get_inbound_signing_status(
+    db: AsyncSession = Depends(get_db),
+    payload: dict = Depends(require_roles("admin")),
+):
+    """Whether this organization has an inbound signing secret, and how to sign (never the secret itself)."""
+    return _signing_status(await _caller_organization(db, payload))
+
+
+@router.post("/storefront/webhook/secret/rotate")
+async def rotate_inbound_signing_secret(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    payload: dict = Depends(require_roles("admin")),
+):
+    """Create or replace this organization's inbound signing secret.
+
+    The new secret is returned once, here; it is stored encrypted and never
+    shown again. Deliveries signed with the old secret stop verifying at once.
+    """
+    org = await _caller_organization(db, payload)
+    secret = inbound_webhook.new_secret()
+    replaced = bool(org.inbound_webhook_secret)
+    org.inbound_webhook_secret = secret
+    org.inbound_webhook_secret_rotated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    db.add(AuditLog(
+        organization_id=org.id,
+        user_id=await _user_id_if_present(db, payload),
+        action="INBOUND_WEBHOOK_SECRET_ROTATED",
+        target_table="organizations",
+        target_id=org.id,
+        previous_state={"configured": replaced},
+        new_state={"configured": True, "rotated_at": org.inbound_webhook_secret_rotated_at.isoformat()},
+        ip_address=request.client.host if request.client else None,
+    ))
+    await db.commit()
+    return {**_signing_status(org), "secret": secret,
+            "note": "Store this secret now; it is not shown again."}
+
+
 # In-memory deduplication cache for high-throughput webhook idempotency (fallback / edge cache)
 _PROCESSED_WEBHOOK_EVENTS = set()
 
@@ -532,8 +616,6 @@ async def receive_inbound_storefront_webhook(
     (Shopify, Unicommerce, Increff, custom POS). Validates HMAC-SHA256 signature against registered secrets,
     deduplicates idempotently, updates live order events/inventory records, and logs an immutable AuditLog entry.
     """
-    if len(settings.INBOUND_WEBHOOK_SECRET) < 32:
-        raise HTTPException(status_code=503, detail="Inbound webhook integration is not configured")
     if not x_darkstori_organization or x_darkstori_organization <= 0:
         raise HTTPException(status_code=400, detail="X-Darkstori-Organization is required")
 
@@ -541,26 +623,27 @@ async def receive_inbound_storefront_webhook(
     if not raw_body:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Empty webhook payload.")
 
+    # 1. Signature: the organization's own secret over timestamp, organization
+    # and body (backend/services/inbound_webhook.py), checked before the body
+    # is parsed or anything is looked up on the sender's behalf.
+    signature_header = x_darkstori_signature or x_shopify_hmac_sha256
+    secret = await db.scalar(
+        select(Organization.inbound_webhook_secret).where(Organization.id == x_darkstori_organization)
+    )
+    problem = inbound_webhook.verify(signature_header, secret, x_darkstori_organization, raw_body, time.time())
+    if problem is not None and settings.ALLOW_LEGACY_INBOUND_SIGNATURE and \
+            inbound_webhook.verify_legacy(signature_header, settings.INBOUND_WEBHOOK_SECRET, raw_body):
+        logger.warning("Inbound webhook accepted with the legacy platform-wide signature (org %s)",
+                       x_darkstori_organization)
+        problem = None
+    if problem is not None:
+        logger.warning("Inbound webhook rejected for org %s: %s", x_darkstori_organization, problem)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=problem)
+
     try:
         body_json = json.loads(raw_body.decode("utf-8"))
     except Exception:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Malformed JSON in webhook body.")
-
-    # 1. Signature Verification
-    signature_header = x_darkstori_signature or x_shopify_hmac_sha256
-    if not signature_header:
-        raise HTTPException(status_code=401, detail="Missing webhook signature")
-    secret_key = settings.INBOUND_WEBHOOK_SECRET.encode("utf-8")
-    expected_hex = hmac.new(secret_key, raw_body, hashlib.sha256).hexdigest()
-
-    clean_sig = signature_header.replace("sha256=", "").strip()
-    if not hmac.compare_digest(clean_sig, expected_hex):
-        # Also check base64 encoding (e.g. standard Shopify HMAC)
-        import base64
-        expected_b64 = base64.b64encode(hmac.new(secret_key, raw_body, hashlib.sha256).digest()).decode("utf-8")
-        if not hmac.compare_digest(clean_sig, expected_b64):
-            logger.warning("Inbound webhook signature verification failed.")
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid webhook signature")
 
     # This path is exempt from token-based tenant scoping; once the signature
     # is verified, bind the organization so every query and write below is

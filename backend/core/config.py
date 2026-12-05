@@ -49,9 +49,11 @@ class Settings(BaseSettings):
     # store-manager persona (no other demo roles or emails) and the sample
     # stores are rebuilt when their data is more than a day old.
     PUBLIC_SANDBOX: bool = False
-    # Used only by an explicitly configured upstream webhook integration.
-    # It intentionally has no development default.
+    # Inbound webhooks are signed with each organization's own secret
+    # (backend/services/inbound_webhook.py). The platform-wide secret and the
+    # old body-only signature are accepted only when the legacy flag is on.
     INBOUND_WEBHOOK_SECRET: str = ""
+    ALLOW_LEGACY_INBOUND_SIGNATURE: bool = False
     # Outbound catalog price events (transactional outbox). Delivery is off
     # until both are set; events stay "pending" and visible until then.
     CATALOG_WEBHOOK_URL: str = ""
@@ -130,8 +132,8 @@ class Settings(BaseSettings):
             return self
         if not self.ENCRYPTION_KEY:
             raise ValueError("ENCRYPTION_KEY must be configured in production")
-        if len(self.INBOUND_WEBHOOK_SECRET) < 32:
-            raise ValueError("INBOUND_WEBHOOK_SECRET must be at least 32 characters in production")
+        if self.ALLOW_LEGACY_INBOUND_SIGNATURE and len(self.INBOUND_WEBHOOK_SECRET) < 32:
+            raise ValueError("ALLOW_LEGACY_INBOUND_SIGNATURE needs an INBOUND_WEBHOOK_SECRET of at least 32 characters")
         # In production, sanitize origins by removing wildcard and loopback entries
         if isinstance(self.ALLOWED_ORIGINS, list):
             self.ALLOWED_ORIGINS = [

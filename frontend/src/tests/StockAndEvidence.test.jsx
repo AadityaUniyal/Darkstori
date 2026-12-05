@@ -99,7 +99,12 @@ describe('Evidence page', () => {
     await waitFor(() => expect(screen.getAllByText('33.0%').length).toBeGreaterThan(0));
     expect(screen.getAllByText('36.1%').length).toBeGreaterThan(0);
     expect(screen.getByText('Simulation')).toBeInTheDocument();
-    expect(screen.getByText('Local load test')).toBeInTheDocument();
+    expect(screen.getByText('Postgres load test')).toBeInTheDocument();
+    // New sections read their own committed reports.
+    expect(screen.getAllByText('−21.9%').length).toBeGreaterThan(0); // demand estimate, deviance
+    expect(screen.getByText('Evaluating a policy before switching it on')).toBeInTheDocument();
+    expect(screen.getByText(/wins 5 of 5 folds/)).toBeInTheDocument();
+    expect(screen.getByText('Same markdown apply')).toBeInTheDocument();
     expect(screen.queryByText(/Algorithm timings/i)).not.toBeInTheDocument();
   });
 });

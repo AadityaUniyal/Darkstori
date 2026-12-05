@@ -274,21 +274,21 @@ async def test_tenant_cannot_commit_a_row_against_another_orgs_store():
 # ── Signed webhook: tenant binding and idempotency ───────────────────────────
 
 
-async def test_signed_webhook_is_tenant_bound_and_idempotent(monkeypatch):
-    import hashlib
-    import hmac
+async def test_signed_webhook_is_tenant_bound_and_idempotent():
     import json
+    import time
 
     from backend.api.routes import ingestion
-    from backend.core.config import settings
-    from backend.database.models.models import OrderEvent
+    from backend.database.models.models import OrderEvent, Organization
+    from backend.services import inbound_webhook
 
-    secret = "unit-test-webhook-secret-0123456789abcdef"
-    monkeypatch.setattr(settings, "INBOUND_WEBHOOK_SECRET", secret)
     ingestion._PROCESSED_WEBHOOK_EVENTS.clear()
     await init_db()
     victim_id, attacker_id, _, _ = await _seed_two_tenants()
+    secret = inbound_webhook.new_secret()
     async with AsyncSessionLocal() as db:
+        (await db.get(Organization, victim_id)).inbound_webhook_secret = secret
+        await db.commit()
         store_id = (await db.execute(
             select(DarkStore.id).where(DarkStore.organization_id == victim_id)
         )).scalar_one()
@@ -297,20 +297,21 @@ async def test_signed_webhook_is_tenant_bound_and_idempotent(monkeypatch):
     raw = json.dumps({"event": "order.created", "source": "unit", "id": event_id,
                       "data": {"store_id": store_id, "total_amount": 250.0}}).encode()
     signed = {"Content-Type": "application/json",
-              "X-Darkstori-Signature": "sha256=" + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()}
+              "X-Darkstori-Signature": inbound_webhook.sign(secret, int(time.time()), victim_id, raw)}
     url = "/api/v1/ingestion/storefront/webhook/receive"
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         first = await client.post(url, content=raw, headers={**signed, "X-Darkstori-Organization": str(victim_id)})
         replay = await client.post(url, content=raw, headers={**signed, "X-Darkstori-Organization": str(victim_id)})
+        # The organization is part of the signed string: re-addressing the request fails verification.
         cross_org = await client.post(url, content=raw, headers={**signed, "X-Darkstori-Organization": str(attacker_id)})
         forged = await client.post(url, content=raw, headers={
             "Content-Type": "application/json", "X-Darkstori-Organization": str(victim_id),
-            "X-Darkstori-Signature": "sha256=" + "0" * 64})
+            "X-Darkstori-Signature": f"t={int(time.time())},v1=" + "0" * 64})
 
     assert first.status_code == 200 and first.json()["status"] == "success", first.text
     assert replay.json()["status"] == "duplicate_ignored"
-    assert cross_org.status_code == 404
+    assert cross_org.status_code == 401
     assert forged.status_code == 401
     async with AsyncSessionLocal() as db:
         rows = (await db.execute(select(OrderEvent).where(OrderEvent.source_event_id == event_id))).scalars().all()

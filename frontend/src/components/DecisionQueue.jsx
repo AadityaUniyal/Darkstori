@@ -60,6 +60,12 @@ export function PolicyExplanation({ item }) {
           </ReceiptLine>
         )}
       </div>
+      {item.explored && (
+        <p className="mt-2.5 border-l-2 border-foreground/40 pl-2.5 text-muted-foreground">
+          This store explores: this discount was drawn at random from the allowed range (never above 70% off) so other
+          policies can be evaluated on real outcomes. Apply it only if it looks reasonable to you.
+        </p>
+      )}
       {item.fallback_reason && (
         <p className="mt-2.5 border-l-2 border-amber-500 pl-2.5 text-amber-800 dark:text-amber-200">
           This store uses the inventory-aware plan, but it fell back to the freshness rule: {item.fallback_reason}.
@@ -76,13 +82,23 @@ export function PolicyExplanation({ item }) {
             <ReceiptLine label="No markdown">{outcome('no_markdown')}</ReceiptLine>
           </div>
           <p className="mt-3 border-t border-dashed border-foreground/25 pt-2.5 text-[10.5px] text-muted-foreground">
-            Assumes {assumptions.demand_units_per_hour_full_price} units/h at full price (from {assumptions.depletion_events} recorded
-            sales over {assumptions.history_hours} h) and price elasticity {assumptions.elasticity}. {item.model.caveat}
+            {demandBasis(assumptions)} Price elasticity {assumptions.elasticity}. {item.model.caveat}
           </p>
         </>
       )}
     </div>
   );
+}
+
+export function demandBasis(a) {
+  const intervals = a.sale_intervals ?? a.depletion_events ?? 0;
+  const parts = [`Assumes ${a.demand_units_per_hour_full_price} units/h at full price on average`];
+  const evidence = [`${intervals} sales reports over ${a.history_hours} h`];
+  if (a.censored_intervals) evidence.push(`${a.censored_intervals} ended sold out, so counted as at least that`);
+  if (a.pooled_stores) evidence.push(`pooled with ${a.pooled_stores} other store${a.pooled_stores > 1 ? 's' : ''}`);
+  parts.push(` (${evidence.join('; ')})`);
+  if (a.time_of_day_profile) parts.push(', busier by day than at night');
+  return `${parts.join('')}.`;
 }
 
 const POLICY_LABELS = {

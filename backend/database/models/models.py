@@ -6,6 +6,8 @@ decision loop (MarkdownDecision, OutboxEvent), order events and the audit log.
 Tables from earlier versions of the product live in ``legacy.py``.
 """
 
+from datetime import datetime, timezone
+
 from sqlalchemy import JSON, Boolean, Column, Date, DateTime, text
 from sqlalchemy import (
     Float,
@@ -19,6 +21,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.types import TypeDecorator
 
 @compiles(JSONB, "sqlite")
 def _compile_jsonb_sqlite(type_, compiler, **kw):
@@ -32,14 +35,36 @@ from backend.core.encryption import EncryptedString
 Base = declarative_base()
 
 
+class UTCDateTime(TypeDecorator):
+    """A ``TIMESTAMP WITHOUT TIME ZONE`` column that always holds naive UTC.
+
+    Callers may pass timezone-aware datetimes (webhook payloads carry ``Z`` or an
+    offset); they are converted to UTC and stripped here. asyncpg rejects aware
+    values for a naive column, and SQLite would silently store mixed forms, so
+    the conversion lives in the column type rather than at each call site.
+    """
+
+    impl = DateTime
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if isinstance(value, datetime) and value.tzinfo is not None:
+            return value.astimezone(timezone.utc).replace(tzinfo=None)
+        return value
+
+
 class Organization(Base):
     __tablename__ = "organizations"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String(200), unique=True, nullable=False)
     subscription_tier = Column(String(50), default="Growth")
-    created_at = Column(DateTime, server_default=func.now())
-    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+    # Signing secret for inbound webhooks (backend/services/inbound_webhook.py),
+    # encrypted at rest; NULL until an admin creates one.
+    inbound_webhook_secret = Column(EncryptedString(255), nullable=True)
+    inbound_webhook_secret_rotated_at = Column(UTCDateTime, nullable=True)
+    created_at = Column(UTCDateTime, server_default=func.now())
+    updated_at = Column(UTCDateTime, server_default=func.now(), onupdate=func.now())
 
     users = relationship("User", back_populates="organization")
     dark_stores = relationship("DarkStore", back_populates="organization")
@@ -90,9 +115,12 @@ class DarkStore(Base):
     # Which markdown policy the decision loop applies here: "sigmoid" (freshness
     # rule) or "dp" (inventory-aware plan). See backend/services/markdown_policy.py.
     markdown_policy = Column(String(20), nullable=False, default="sigmoid", server_default="sigmoid")
+    # Share of recommendations whose discount is drawn at random from the guarded
+    # action set (backend/services/exploration.py); 0 turns exploration off.
+    exploration_rate = Column(Float, nullable=False, default=0.0, server_default="0")
     organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=True)
-    created_at = Column(DateTime, server_default=func.now())
-    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+    created_at = Column(UTCDateTime, server_default=func.now())
+    updated_at = Column(UTCDateTime, server_default=func.now(), onupdate=func.now())
 
     organization = relationship("Organization", back_populates="dark_stores")
     order_events = relationship("OrderEvent", back_populates="store")
@@ -119,14 +147,14 @@ class OrderEvent(Base):
     source = Column(String(80), nullable=False)
     source_event_id = Column(String(160), nullable=False)
     event_type = Column(String(50), nullable=False)
-    occurred_at = Column(DateTime, nullable=False, index=True)
+    occurred_at = Column(UTCDateTime, nullable=False, index=True)
     order_value = Column(Float)
     delivery_mins = Column(Float)
     delivery_latitude = Column(Float)
     delivery_longitude = Column(Float)
     pincode = Column(String(10))
     payload = Column(JSON, nullable=False, default=dict)
-    received_at = Column(DateTime, server_default=func.now(), nullable=False)
+    received_at = Column(UTCDateTime, server_default=func.now(), nullable=False)
 
     store = relationship("DarkStore", back_populates="order_events")
 
@@ -147,9 +175,9 @@ class User(Base):
     role = Column(String(50), default="user")
     is_active = Column(Boolean, default=True)
     is_verified = Column(Boolean, default=False)
-    created_at = Column(DateTime, server_default=func.now())
-    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
-    last_login = Column(DateTime)
+    created_at = Column(UTCDateTime, server_default=func.now())
+    updated_at = Column(UTCDateTime, server_default=func.now(), onupdate=func.now())
+    last_login = Column(UTCDateTime)
     organization_id = Column(Integer, ForeignKey("organizations.id"), nullable=True)
 
     organization = relationship("Organization", back_populates="users")
@@ -166,9 +194,9 @@ class ApiKey(Base):
     key_hash = Column(String(128), nullable=False)
     name = Column(String(100), server_default="default")
     is_active = Column(Boolean, server_default=text("true"))
-    last_used_at = Column(DateTime)
-    expires_at = Column(DateTime)
-    created_at = Column(DateTime, server_default=func.now())
+    last_used_at = Column(UTCDateTime)
+    expires_at = Column(UTCDateTime)
+    created_at = Column(UTCDateTime, server_default=func.now())
 
     __table_args__ = (Index("idx_apikey_user", "user_id", "is_active"),)
 
@@ -179,9 +207,9 @@ class RefreshToken(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     token_jti = Column(String(64), unique=True, nullable=False)
-    expires_at = Column(DateTime, nullable=False)
+    expires_at = Column(UTCDateTime, nullable=False)
     revoked = Column(Boolean, server_default=text("false"))
-    created_at = Column(DateTime, server_default=func.now())
+    created_at = Column(UTCDateTime, server_default=func.now())
 
     __table_args__ = (
         Index("idx_refresh_user_revoked", "user_id", "revoked"),
@@ -205,8 +233,8 @@ class ProductBatch(Base):
     current_price = Column(Float, nullable=False)
     discount_rate = Column(Float, default=0.0)
     freshness_score = Column(Float, default=1.0)  # 1.0 = super fresh, 0.0 = decayed
-    arrival_time = Column(DateTime, default=func.now())
-    expiry_time = Column(DateTime, nullable=False)
+    arrival_time = Column(UTCDateTime, default=func.now())
+    expiry_time = Column(UTCDateTime, nullable=False)
     decay_rate_per_hour = Column(Float, default=0.02)
     qr_code_hash = Column(String(100), unique=True, nullable=True)
     last_verified_photo = Column(String(300), nullable=True)
@@ -219,7 +247,7 @@ class ProductBatch(Base):
     # Source time of the newest snapshot applied to this batch. A snapshot that
     # is older (delivered late or replayed out of order) is ignored instead of
     # winding the stock level back.
-    source_updated_at = Column(DateTime, nullable=True)
+    source_updated_at = Column(UTCDateTime, nullable=True)
 
     __mapper_args__ = {"version_id_col": version_id}
 
@@ -236,7 +264,7 @@ class AuditLog(Base):
     previous_state = Column(JSON, nullable=True)
     new_state = Column(JSON, nullable=True)
     ip_address = Column(String(45))
-    created_at = Column(DateTime, server_default=func.now())
+    created_at = Column(UTCDateTime, server_default=func.now())
 
     user = relationship("User")
 
@@ -262,9 +290,9 @@ class StockLedger(Base):
     reason = Column(String(50))  # how the movement was learned, e.g. WMS_SYNC_ADJUSTMENT
     unit_price = Column(Float, nullable=True)  # shelf price when the movement happened
     source = Column(String(80), nullable=True)
-    occurred_at = Column(DateTime, nullable=True)  # source time (naive UTC)
+    occurred_at = Column(UTCDateTime, nullable=True)  # source time (naive UTC)
     receipt_id = Column(Integer, ForeignKey("ingest_receipts.id", ondelete="SET NULL"), nullable=True)
-    created_at = Column(DateTime, server_default=func.now())  # when we recorded it
+    created_at = Column(UTCDateTime, server_default=func.now())  # when we recorded it
 
     store = relationship("DarkStore")
 
@@ -290,7 +318,7 @@ class IngestReceipt(Base):
     idempotency_key = Column(String(200), nullable=False)
     payload_hash = Column(String(64), nullable=False)
     response = Column(JSON, nullable=False)
-    created_at = Column(DateTime, server_default=func.now())
+    created_at = Column(UTCDateTime, server_default=func.now())
 
     __table_args__ = (
         UniqueConstraint("organization_id", "source", "idempotency_key", name="uq_ingest_receipts_key"),
@@ -316,11 +344,11 @@ class OutboxEvent(Base):
     # pending -> delivered | dead (after MAX_ATTEMPTS failures)
     status = Column(String(20), nullable=False, default="pending")
     attempts = Column(Integer, nullable=False, default=0)
-    next_attempt_at = Column(DateTime, nullable=False)  # naive UTC, set by the app
+    next_attempt_at = Column(UTCDateTime, nullable=False)  # naive UTC, set by the app
     last_error = Column(Text, nullable=True)
     last_http_status = Column(Integer, nullable=True)
-    created_at = Column(DateTime, server_default=func.now())
-    delivered_at = Column(DateTime, nullable=True)
+    created_at = Column(UTCDateTime, server_default=func.now())
+    delivered_at = Column(UTCDateTime, nullable=True)
 
     __table_args__ = (
         Index("ix_outbox_events_due", "status", "next_attempt_at"),
@@ -359,6 +387,9 @@ class MarkdownDecision(Base):
     # outcomes at the time (so outcomes can later be compared per policy).
     policy = Column(String(20), nullable=True)
     policy_snapshot = Column(JSON, nullable=True)
+    # Probability that the logging policy recommended the applied discount
+    # (1.0 without exploration); needed for off-policy evaluation.
+    propensity = Column(Float, nullable=True)
 
     sold_units = Column(Integer, nullable=True)
     wasted_units = Column(Integer, nullable=True)
@@ -367,10 +398,10 @@ class MarkdownDecision(Base):
     sold_revenue_inr = Column(Float, nullable=True)
 
     outbox_event_id = Column(Integer, ForeignKey("outbox_events.id"), nullable=True)
-    created_at = Column(DateTime, server_default=func.now())
-    updated_at = Column(DateTime, nullable=True)  # naive UTC, set by the app
-    applied_at = Column(DateTime, nullable=True)
-    completed_at = Column(DateTime, nullable=True)
+    created_at = Column(UTCDateTime, server_default=func.now())
+    updated_at = Column(UTCDateTime, nullable=True)  # naive UTC, set by the app
+    applied_at = Column(UTCDateTime, nullable=True)
+    completed_at = Column(UTCDateTime, nullable=True)
     version_id = Column(Integer, nullable=False, default=1, server_default="1")
 
     outbox_event = relationship("OutboxEvent")

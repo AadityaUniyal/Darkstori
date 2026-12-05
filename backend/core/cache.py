@@ -9,6 +9,9 @@ from backend.core.config import settings
 
 logger = logging.getLogger(__name__)
 
+# Compare-and-delete: release a lock only if this caller still owns it.
+_DELETE_IF_EQUAL = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end"
+
 class FeatureCache:
     """Redis-backed feature caching layer with local dictionary fallback."""
     
@@ -96,6 +99,45 @@ class FeatureCache:
             "value": value,
             "expire_at": expire_at
         }
+
+    async def set_nx(self, key: str, value: str, ttl: int) -> bool:
+        """Set ``key`` only if it does not exist; True if this call set it.
+
+        One atomic ``SET key value NX EX ttl`` on Redis, so exactly one of any
+        number of concurrent callers, across processes and machines, wins. The
+        in-process fallback is atomic within one event loop (no await between
+        the check and the write) but is per-process: without Redis, workers do
+        not see each other's keys.
+        """
+        if self._is_connected and self.redis_client:
+            try:
+                return bool(await self.redis_client.set(key, value, nx=True, ex=ttl))
+            except Exception as e:
+                logger.error(f"Redis set_nx error: {e}")
+        import time
+        entry = self._local_cache.get(key)
+        if entry is not None and (entry["expire_at"] is None or entry["expire_at"] > time.time()):
+            return False
+        self._local_cache[key] = {"value": value, "expire_at": time.time() + ttl}
+        return True
+
+    async def delete_if(self, key: str, value: str) -> bool:
+        """Delete ``key`` only if it still holds ``value`` (a lock its owner releases)."""
+        if self._is_connected and self.redis_client:
+            try:
+                return bool(await self.redis_client.eval(_DELETE_IF_EQUAL, 1, key, value))
+            except Exception as e:
+                logger.error(f"Redis delete_if error: {e}")
+        entry = self._local_cache.get(key)
+        if entry is not None and entry["value"] == value:
+            del self._local_cache[key]
+            return True
+        return False
+
+    @property
+    def shared(self) -> bool:
+        """True when keys are shared across processes (Redis connected)."""
+        return bool(self._is_connected and self.redis_client)
 
     async def delete(self, key: str) -> None:
         """Delete key from cache."""

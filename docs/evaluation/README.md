@@ -6,17 +6,23 @@ by hand; if a report and the code disagree, rerun the script.
 
 | Report | Question | Data | Regenerate |
 | --- | --- | --- | --- |
-| [demand_forecast.md](demand_forecast.md) | Does the forecaster beat simple baselines on real perishable sales, on a time-based holdout? | FreshRetailNet-50K (public, CC BY 4.0), downloaded to `data/external/freshretailnet/` | `python -m backend.ml.forecast_eval` |
+| [demand_estimate.md](demand_estimate.md) | Does the live plan's stockout-aware demand estimate beat the one it replaced, and does it survive stockouts and cold starts? | FreshRetailNet-50K, hourly sales and stock status, 8 weekly origins | `python -m backend.ml.demand_eval` |
+| [demand_forecast.md](demand_forecast.md) | Does the daily forecaster beat simple baselines on real perishable sales, on a time-based holdout? | FreshRetailNet-50K (public, CC BY 4.0), downloaded to `data/external/freshretailnet/` | `python -m backend.ml.forecast_eval` |
+| [demand_forecast_rolling.md](demand_forecast_rolling.md) | Does that improvement hold across several weeks, with an interval? | Same data, 5 weekly origins, paired bootstrap | `python -m backend.ml.forecast_eval --rolling` |
 | [markdown_policy.md](markdown_policy.md) | How much profit and waste does each markdown policy produce, and how far is the production rule from optimal? | Simulation with stated demand assumptions | `python -m backend.ml.markdown_policy_sim` |
-| [load_test.md](load_test.md) | Latency and throughput of order ingestion and the decision queue on one machine | Local server + throwaway SQLite database | `python loadtest/run_load.py` |
+| [off_policy_evaluation.md](off_policy_evaluation.md) | With guarded exploration, how many completed markdowns until DM / IPS / SNIPS / DR estimate another policy's value, and are their intervals honest? | Simulation with known true values and a deliberately wrong pricing model | `python -m backend.ml.ope_sim` |
+| [load_test.md](load_test.md) | Latency and throughput of ingestion and the decision queue on PostgreSQL, and do duplicate retry storms ever write twice? | Local server (4 workers) against a temporary Neon branch of production | `python loadtest/run_load.py --database-url-env LOADTEST_DATABASE_URL --workers 4` |
 
 What these reports do **not** show:
 
 * Real-world waste reduction or profit uplift. That requires operator outcomes
   recorded through the decision loop (`markdown_decisions`), ideally from a
   controlled rollout (some stores or SKUs on the new policy, others not).
-* PostgreSQL capacity. Use `loadtest/ingestion.k6.js` against a staging
-  deployment for that.
+* Capacity of the deployed service. The load test runs the API on a laptop
+  against a Neon branch; `loadtest/ingestion.k6.js` can run against a staging
+  deployment.
+* Off-policy estimates on real stores. Exploration is switched on only in the
+  sandbox, whose logged decisions are simulated.
 
 To get the forecast data (about 115 MB; the publisher's terms are CC BY 4.0):
 

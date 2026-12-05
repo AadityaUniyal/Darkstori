@@ -11,8 +11,9 @@ free instance that sleeps; the first request after a quiet spell takes about a m
 says so while it wakes.
 
 > Honesty note: no real store runs Darkstori yet. Forecast accuracy is measured on a public
-> dataset, the policy comparison is a simulation, and the load test is local. Every figure in the
-> app and below says which of these it is.
+> dataset, the policy comparison and off-policy evaluation are simulations, and the load test runs
+> local API workers against a temporary Neon branch. Every figure in the app and below says which of
+> these it is.
 
 ---
 
@@ -34,7 +35,7 @@ anyway.
 | --- | --- |
 | **Tonight** | The markdown queue: near-expiry batches, a suggested price per store policy, the reasoning as a "pricing receipt", apply or dismiss in one tap, then record the outcome. |
 | **Stock** | Batches and stock on hand, each with its full movement ledger (received, sold, written off, adjusted). |
-| **Evidence** | How the pricing is tested: forecast backtest, policy simulation, load test, with their caveats. |
+| **Evidence** | How the pricing is tested: forecast and demand-estimate backtests, policy simulation, off-policy evaluation, load test, with their caveats. |
 
 ## Engineering highlights
 
@@ -48,6 +49,14 @@ anyway.
   receipt (payload hash + response) is stored durably in Postgres. A retry returns the original
   response and writes nothing; the same key with a different payload is rejected with 409. A file
   is applied in one transaction: every row lands or none does.
+- **Atomic request idempotency.** `Idempotency-Key` takes a lock with one Redis `SET NX EX` (an
+  in-process fallback without Redis), stores the response with a fingerprint of the body, and
+  releases the lock with a compare-and-delete Lua script; a concurrent duplicate waits, then
+  replays or gets 409, and never runs the handler twice (`backend/core/idempotency.py`).
+- **Per-tenant signed inbound webhooks.** Each workspace has its own secret (Fernet-encrypted at
+  rest, rotated by an admin and shown once). The signature covers a timestamp, the organization id
+  and the body, so a request cannot be replayed after five minutes or into another workspace
+  (`backend/services/inbound_webhook.py`).
 - **Out-of-order safety.** A snapshot older than the last applied one is ignored, so a late or
   replayed export cannot wind stock back.
 - **Transactional outbox.** Applying a markdown writes the decision and the outbound price event
@@ -63,20 +72,39 @@ anyway.
   silently overwrite each other; explicit decision state machine (`backend/services/decisions.py`).
 - **Multi-tenant isolation.** A session-level tenant filter plus per-query organization checks;
   tests assert one workspace cannot read another's stock or decisions.
-- **Migrations as code.** Alembic revisions 000–011, run up → down → up on PostgreSQL 17 in CI;
+- **Migrations as code.** Alembic revisions 000–013, run up → down → up on PostgreSQL 17 in CI;
   011 drops the tables of features cut from the product, and its downgrade restores them.
+- **Load and retry storms on Postgres.** `loadtest/run_load.py` runs 4 API workers against a
+  temporary Neon branch, then fires 20 rounds of 16 identical concurrent requests at each write
+  path and counts rows in SQL afterwards: every order, stock snapshot and markdown apply produced
+  exactly one row (and one outbox event). The Postgres run also caught two defects SQLite hid,
+  both fixed: timezone-aware timestamps rejected by asyncpg, and concurrent first snapshots
+  returning 500. [Report](docs/evaluation/load_test.md).
 
 **Pricing and ML**
 
 - **Two policies per store.** A freshness rule (sigmoid on recorded freshness) and an
-  inventory-aware dynamic-programming plan that uses remaining stock, hours to expiry, the recent
-  full-price sales rate from the ledger, and an assumed price response
+  inventory-aware dynamic-programming plan that uses remaining stock, hours to expiry, the
+  full-price demand estimate, and an assumed price response
   (`backend/services/markdown_policy.py`). Only recorded *sales* count as demand; write-offs do
   not.
+- **Stockout-aware demand.** Sales stop when the shelf is empty, so sales understate demand. The
+  plan's input is a censored-Poisson estimate with an hour-of-day profile and empirical-Bayes
+  pooling across stores (`backend/services/demand.py`). On 50,000 real series it cuts Poisson
+  deviance by **21.9 %** (95 % CI 21.7–22.1 %) against the rate it replaced, and when evenings are
+  made to sell out its estimate moves to 0.92× of the uncapped value where the old one fell to
+  0.64×. [Report](docs/evaluation/demand_estimate.md).
+- **Exploration and off-policy evaluation.** Stores can opt into guarded ε-exploration (only
+  deeper discounts, at most 70 %, ε ≤ 0.3); every applied markdown logs its propensity. IPS,
+  self-normalised IPS and doubly-robust estimators then value another policy on those logs before
+  it is switched on. In a simulator with known truth, doubly robust stays within about ±1 point of
+  the truth (RMSE 3.1 points from 1,000 decisions at ε = 0.2) while the direct method's intervals
+  stop covering it. [Report](docs/evaluation/off_policy_evaluation.md).
 - **Forecast backtest on real data.** On [FreshRetailNet-50K](https://huggingface.co/datasets/Dingdong-Inc/FreshRetailNet-50K)
   (50,000 store×SKU perishable series, 7-day time-based holdout), LightGBM (Tweedie) reaches
   **33.0 % WAPE vs 36.1 %** for the best simple baseline (7-day moving average), an 8.6 % relative
-  reduction. [Report](docs/evaluation/demand_forecast.md).
+  reduction; over five rolling origins 8.4 % (95 % CI 8.2–8.6 %), winning every fold.
+  [Report](docs/evaluation/demand_forecast.md), [rolling](docs/evaluation/demand_forecast_rolling.md).
 - **Policy simulation.** Across a 20-cell sensitivity grid (2,000 paired replicates each), the
   deployable DP policy leaves a median **1.4 %** of batch value on the table versus **16.8 %** for
   the age-only rule. Simulated, with stated assumptions. [Report](docs/evaluation/markdown_policy.md).
@@ -137,5 +165,6 @@ image build, lint, frontend tests and the production build. CodeQL scans both la
 ## Status and next steps
 
 Built and deployed; not yet used by a real store. Next: a pilot store's real sales and markdown
-outcomes, demand estimation that corrects for sold-out (censored) days, and off-policy evaluation
-of the pricing policies from logged decisions. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
+outcomes with exploration switched on, so the policy-evaluation endpoint reads real decisions
+instead of the sandbox's simulated ones; a per-store hour-of-day profile; and a managed Redis
+before running more than one API worker. See [`docs/ROADMAP.md`](docs/ROADMAP.md).

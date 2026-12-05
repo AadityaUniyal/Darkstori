@@ -10,10 +10,20 @@ jobs:
   backend-test:
     name: Backend Test & Lint Suite
     runs-on: ubuntu-latest
+    services:
+      # Only the cross-instance idempotency test uses it (TEST_REDIS_URL); the
+      # rest of the suite runs on the in-process cache fallback.
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       ENVIRONMENT: testing
       DATABASE_URL: "sqlite+aiosqlite:///:memory:"
       SEED_DEMO_DATA: "False"
+      TEST_REDIS_URL: "redis://localhost:6379/15"
 
     steps:
       - name: Checkout Repository

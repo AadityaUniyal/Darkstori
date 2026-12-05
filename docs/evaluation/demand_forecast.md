@@ -86,7 +86,8 @@ rows of the markdown-policy sensitivity grid (`docs/evaluation/markdown_policy.m
 
 ## Limitations
 
-* One forecast origin and a 7-day horizon (the dataset's design). A rolling-origin backtest would
-  need the eval period's successors, which are not published.
+* One headline origin and a 7-day horizon. Five rolling origins inside the training period
+  are in `docs/evaluation/demand_forecast_rolling.md`.
 * Sales, not demand: stockout days are censored. The in-stock columns limit, but do not remove, this.
+  The pricing path uses a stockout-aware estimate instead: `docs/evaluation/demand_estimate.md`.
 * Planned discounts and activity flags are assumed known in advance.

@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ChevronDown, Store } from 'lucide-react';
 import DecisionQueue, { PolicySimulation, formatRupees } from '../../components/DecisionQueue';
 import StorePolicyPanel from './StorePolicyPanel';
+import PolicyEvaluation from './PolicyEvaluation';
 import { Button, EmptyState, PageHeader, Panel, Skeleton, StatStrip, StatTile } from '../../components/ui/page';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
@@ -160,6 +161,7 @@ export default function DecisionsPage() {
                   <ChevronDown size={14} className={`transition-transform duration-150 ${showSimulation ? 'rotate-180' : ''}`} />
                 </Button>
               </Panel>
+              <PolicyEvaluation />
             </div>
           </div>
         </>

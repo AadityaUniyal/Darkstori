@@ -35,6 +35,58 @@ const generateSecureSecret = () => {
   return 'whsec_in_' + Date.now().toString(36);
 };
 
+/**
+ * The workspace's inbound signing secret: admins create or rotate it here and
+ * see it once; the server keeps it encrypted and never returns it again.
+ */
+export function InboundSigningSecret() {
+  const [status, setStatus] = useState(null);
+  const [revealed, setRevealed] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api.getInboundSigningStatus().then((data) => live && setStatus(data)).catch(() => live && setStatus(false));
+    return () => { live = false; };
+  }, []);
+  if (status === false) {
+    return <p className="mt-2 text-[11px] text-muted-foreground">An admin of this workspace manages its signing secret.</p>;
+  }
+  if (!status) return null;
+  const rotate = async () => {
+    setBusy(true);
+    try {
+      const data = await api.rotateInboundSigningSecret();
+      setStatus(data);
+      setRevealed(data.secret);
+      toast.success('New signing secret created. The old one no longer verifies.');
+    } catch (error) {
+      toast.error(error?.response?.data?.detail || 'Could not rotate the signing secret');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-3 border-t border-dashed border-foreground/25 pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-mono text-[11px] text-foreground">
+          Organization {status.organization_id} · {status.configured
+            ? `secret set${status.rotated_at ? ` ${new Date(status.rotated_at).toLocaleDateString()}` : ''}`
+            : 'no secret yet: inbound webhooks are refused'}
+        </p>
+        <Button variant="secondary" size="sm" onClick={rotate} disabled={busy}>
+          <RefreshCw size={12} /> {status.configured ? 'Rotate secret' : 'Create secret'}
+        </Button>
+      </div>
+      {revealed && (
+        <div className="mt-2">
+          <input type="text" readOnly value={revealed} aria-label="New inbound signing secret" className={`${inputClass} select-all`} />
+          <p className="mt-1 text-[11px] text-coral-600 dark:text-coral-400">Copy it now; it is not shown again.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function StorefrontSettingsModal({ isOpen, onClose }) {
   const [platform, setPlatform] = useState('shopify');
   const [webhookUrl, setWebhookUrl] = useState('https://storefront.example.com/webhooks/darkstori');
@@ -211,8 +263,11 @@ export default function StorefrontSettingsModal({ isOpen, onClose }) {
                 </Button>
               </div>
               <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-                Point your Shopify, Unicommerce or Increff order webhooks here. Accepts <code className="font-mono text-foreground">X-Darkstori-Signature</code> or <code className="font-mono text-foreground">X-Shopify-Hmac-SHA256</code>.
+                Point your order webhooks here. Each request carries <code className="font-mono text-foreground">X-Darkstori-Organization</code> and{' '}
+                <code className="font-mono text-foreground">X-Darkstori-Signature: t=&lt;unix&gt;,v1=&lt;HMAC-SHA256 of &quot;t.org.body&quot;&gt;</code>,
+                signed with your workspace’s own secret. Signatures older than 5 minutes are refused.
               </p>
+              <InboundSigningSecret />
             </div>
 
             <label className="block">

@@ -110,3 +110,33 @@ async def test_concurrent_duplicates_wait_for_the_first_and_share_its_response(c
     assert all(r.status_code == 200 for r in responses)
     assert calls["slow"] == 1
     assert sum(r.headers.get("X-Cache") == HIT for r in responses) == 9
+
+
+async def test_the_same_key_with_a_different_body_is_rejected_not_replayed(client):
+    async with client:
+        first = await client.post("/write", json={"sku": "curd"}, headers={"Idempotency-Key": "k-body"})
+        other = await client.post("/write", json={"sku": "paneer"}, headers={"Idempotency-Key": "k-body"})
+    assert first.status_code == 200 and other.status_code == 422
+    assert calls["write"] == 1
+
+
+async def test_a_duplicate_of_a_request_still_running_gets_409_and_never_runs(client):
+    with patch("backend.core.idempotency.WAIT_SECONDS", 0.1):
+        async with client:
+            first, second = await asyncio.gather(
+                client.post("/slow-write", json={}, headers={"Idempotency-Key": "k-long"}),
+                client.post("/slow-write", json={}, headers={"Idempotency-Key": "k-long"}),
+            )
+    assert sorted([first.status_code, second.status_code]) == [200, 409]
+    assert (first if first.status_code == 409 else second).headers["Retry-After"] == "1"
+    assert calls["slow"] == 1
+
+
+async def test_set_nx_has_exactly_one_winner_and_only_the_owner_releases():
+    winners = await asyncio.gather(*[cache.set_nx("lock:test-nx", f"t{i}", 30) for i in range(50)])
+    assert sum(winners) == 1
+    owner = f"t{winners.index(True)}"
+    assert not await cache.delete_if("lock:test-nx", "someone-else")
+    assert await cache.delete_if("lock:test-nx", owner)
+    assert await cache.set_nx("lock:test-nx", "next", 30)
+    await cache.delete("lock:test-nx")

@@ -169,3 +169,18 @@ def test_classify_defaults_and_rules():
     assert stock_ledger.classify(-3, "adjusted", created=False) == "ADJUSTED"
     with pytest.raises(stock_ledger.MovementMismatch):
         stock_ledger.classify(2, "written_off", created=False)
+
+
+@pytest.mark.asyncio
+async def test_a_storm_of_identical_snapshots_writes_once_and_answers_every_request():
+    """Found by the load test: concurrent first deliveries of one snapshot returned 500s."""
+    import asyncio
+
+    headers, store_id, org_id, tag = await _workspace()
+    body = _snapshot(store_id, tag, 24, event_id="storm-1", movement="received")
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        responses = await asyncio.gather(*[client.post(URL, json=body, headers=headers) for _ in range(12)])
+    assert [r.status_code for r in responses] == [200] * 12, [r.text for r in responses if r.status_code != 200][:1]
+    ids = {r.json()["id"] for r in responses}
+    assert len(ids) == 1
+    assert len(await _ledger(ids.pop())) == 1

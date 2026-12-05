@@ -1,26 +1,52 @@
-"""
-Idempotency Handler & Middleware.
+"""Idempotency-Key handling for mutation requests.
 
-Provides Redis-backed IdempotencyMiddleware for FastAPI mutation requests
-and optional endpoint decorator for safe retries (GAP 2.4 / R2).
+A client that retries a POST/PUT/PATCH/DELETE with the same
+``Idempotency-Key`` header gets the first request's response, and the handler
+runs once:
+
+1. The key is scoped to the caller's tenant, method and path
+   (:func:`scoped_key_hash`), so another tenant cannot replay it.
+2. A completed 2xx response is stored for ``DEFAULT_IDEMPOTENCY_TTL`` with a
+   fingerprint of the request (method, path, body). A retry with the same
+   fingerprint replays it; the same key with a different body is rejected
+   with 422 instead of silently returning another request's result.
+3. Only one request per key may run: the lock is a single atomic
+   ``SET NX EX`` (``cache.set_nx``), released compare-and-delete by its owner
+   so a slow request cannot release a lock that expired and was re-taken.
+4. A concurrent duplicate waits up to ``WAIT_SECONDS`` for the first one's
+   response and replays it; if the first is still running it gets 409 with
+   ``Retry-After``. It never runs the handler.
+
+With Redis connected the lock and the stored responses are shared by every
+worker and instance. Without Redis they are per-process, which still covers
+retries to the same worker; ``tests/unit/test_idempotency_redis.py`` checks
+the shared case against a real Redis across two app instances.
+
+Routes that keep durable, payload-checked receipts in the database
+(``SELF_IDEMPOTENT_PATHS``) skip this layer. Applying a markdown is also
+protected by the ``(batch_id, recommendation_key)`` unique constraint, so a
+duplicate that got past this layer would still get 409 from the database.
 """
+
+import asyncio
 import hashlib
 import json
 import logging
-import asyncio
-from functools import wraps
-from typing import Optional
+import uuid
 
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from starlette.responses import Response, JSONResponse
+from starlette.responses import JSONResponse, Response
 
 from backend.core.cache import cache
 
 logger = logging.getLogger(__name__)
 
 MUTATION_METHODS = {"POST", "PUT", "DELETE", "PATCH"}
-DEFAULT_IDEMPOTENCY_TTL = 3600  # 1 hour in seconds
+DEFAULT_IDEMPOTENCY_TTL = 3600   # seconds a completed response is replayed
+LOCK_TTL = 60                    # longest a request may hold the key
+WAIT_SECONDS = 5.0               # how long a duplicate waits for the first response
+POLL_SECONDS = 0.05
 
 # Routes that keep their own durable receipts in the database (keyed, with a
 # payload hash, never expiring). The cache here would answer their retries
@@ -44,166 +70,106 @@ def scoped_key_hash(request: Request, key: str) -> str:
     return hashlib.sha256(scope.encode("utf-8")).hexdigest()
 
 
+def _fingerprint(request: Request, body: bytes) -> str:
+    return hashlib.sha256(request.method.encode() + b"|" + request.url.path.encode() + b"|" + body).hexdigest()
+
+
+def _replay(stored: dict) -> Response:
+    headers = dict(stored.get("headers", {}))
+    headers["X-Cache"] = "HIT-IDEMPOTENT"
+    return Response(
+        content=stored.get("body", "").encode("utf-8"),
+        status_code=stored.get("status_code", 200),
+        headers=headers,
+        media_type=stored.get("media_type", "application/json"),
+    )
+
+
+def _mismatch() -> Response:
+    return JSONResponse(status_code=422, content={
+        "detail": "This Idempotency-Key was already used with a different request body; use a new key",
+    })
+
+
+async def _stored(store, cache_key: str) -> dict | None:
+    try:
+        raw = await store.get(cache_key)
+        return json.loads(raw) if raw else None
+    except Exception as err:  # a cache outage must not fail the request
+        logger.warning("Idempotency cache read failed: %s", err)
+        return None
+
+
 class IdempotencyMiddleware(BaseHTTPMiddleware):
-    """
-    ASGI HTTP Middleware to guarantee idempotent execution for mutation requests
-    carrying an Idempotency-Key header.
-    """
+    """Run a mutation once per Idempotency-Key and replay its response to retries."""
+
+    def __init__(self, app, store=None):
+        super().__init__(app)
+        self.store = store or cache   # tests pass their own FeatureCache
+
     async def dispatch(self, request: Request, call_next) -> Response:
-        # 1. Skip non-mutation HTTP methods (GET, HEAD, OPTIONS)
         if request.method not in MUTATION_METHODS or request.url.path.rstrip("/") in SELF_IDEMPOTENT_PATHS:
             return await call_next(request)
-
-        # 2. Extract Idempotency-Key header (case-insensitive check)
-        key = request.headers.get("Idempotency-Key") or request.headers.get("idempotency-key")
-        if not key or not key.strip():
+        key = (request.headers.get("Idempotency-Key") or "").strip()
+        if not key:
             return await call_next(request)
 
-        # 3. Hash key with SHA-256 to handle special/unicode characters safely
         key_hash = scoped_key_hash(request, key)
-        cache_key = f"idempotency:{key_hash}"
-        lock_key = f"idempotency_lock:{key_hash}"
+        cache_key, lock_key = f"idempotency:{key_hash}", f"idempotency_lock:{key_hash}"
+        fingerprint = _fingerprint(request, await request.body())
 
-        # 4. Check Redis cache for completed response
-        try:
-            cached_raw = await cache.get(cache_key)
-            if cached_raw:
-                logger.info(f"Idempotency cache HIT for hash: {key_hash[:8]}")
-                cached_data = json.loads(cached_raw)
-                headers = dict(cached_data.get("headers", {}))
-                headers["X-Cache"] = "HIT-IDEMPOTENT"
-                body = cached_data.get("body", "")
-                if isinstance(body, str):
-                    body = body.encode("utf-8")
-                return Response(
-                    content=body,
-                    status_code=cached_data.get("status_code", 200),
-                    headers=headers,
-                    media_type=cached_data.get("media_type", "application/json"),
-                )
-        except Exception as cache_err:
-            logger.warning(f"Idempotency cache lookup error (continuing request): {cache_err}")
+        stored = await _stored(self.store, cache_key)
+        if stored is not None:
+            return _replay(stored) if stored.get("fingerprint") == fingerprint else _mismatch()
 
-        # 5. Handle In-Flight Request Locking (Concurrency Protection)
-        lock_acquired = False
+        token = uuid.uuid4().hex
         try:
-            lock_val = await cache.get(lock_key)
-            if lock_val:
-                # Concurrent request in progress - wait for result
-                for _ in range(30):
-                    await asyncio.sleep(0.1)
-                    cached_raw = await cache.get(cache_key)
-                    if cached_raw:
-                        cached_data = json.loads(cached_raw)
-                        headers = dict(cached_data.get("headers", {}))
-                        headers["X-Cache"] = "HIT-IDEMPOTENT"
-                        body = cached_data.get("body", "")
-                        if isinstance(body, str):
-                            body = body.encode("utf-8")
-                        return Response(
-                            content=body,
-                            status_code=cached_data.get("status_code", 200),
-                            headers=headers,
-                            media_type=cached_data.get("media_type", "application/json"),
-                        )
-            else:
-                await cache.set(lock_key, "LOCKED", ttl=30)
-                lock_acquired = True
-        except Exception as lock_err:
-            logger.warning(f"Idempotency lock error (continuing request): {lock_err}")
+            acquired = await self.store.set_nx(lock_key, token, LOCK_TTL)
+        except Exception as err:
+            logger.warning("Idempotency lock failed (running without it): %s", err)
+            acquired, token = True, None
 
-        # 6. Execute actual route handler
+        if not acquired:
+            # Another request with this key is running: wait for its response.
+            waited = 0.0
+            while waited < WAIT_SECONDS:
+                await asyncio.sleep(POLL_SECONDS)
+                waited += POLL_SECONDS
+                stored = await _stored(self.store, cache_key)
+                if stored is not None:
+                    return _replay(stored) if stored.get("fingerprint") == fingerprint else _mismatch()
+            return JSONResponse(
+                status_code=409,
+                headers={"Retry-After": "1"},
+                content={"detail": "A request with this Idempotency-Key is still being processed; retry shortly"},
+            )
+
         try:
+            # The first request may have finished between our read and taking the lock.
+            stored = await _stored(self.store, cache_key)
+            if stored is not None:
+                return _replay(stored) if stored.get("fingerprint") == fingerprint else _mismatch()
+
             response = await call_next(request)
-
-            # Read response body for caching
-            resp_body_chunks = []
-            async for chunk in response.body_iterator:
-                resp_body_chunks.append(chunk)
-            body_bytes = b"".join(resp_body_chunks)
-
-            # 7. Cache successful (2xx) responses in Redis (TTL=3600)
+            body = b"".join([chunk async for chunk in response.body_iterator])
             if 200 <= response.status_code < 300:
+                headers = {k: v for k, v in response.headers.items()
+                           if k.lower() not in ("content-length", "content-encoding", "transfer-encoding")}
                 try:
-                    headers_to_cache = {
-                        k: v for k, v in response.headers.items()
-                        if k.lower() not in ("content-length", "content-encoding", "transfer-encoding")
-                    }
-                    cache_payload = {
+                    await self.store.set(cache_key, json.dumps({
+                        "fingerprint": fingerprint,
                         "status_code": response.status_code,
                         "media_type": response.media_type or "application/json",
-                        "headers": headers_to_cache,
-                        "body": body_bytes.decode("utf-8", errors="replace"),
-                    }
-                    await cache.set(cache_key, json.dumps(cache_payload), ttl=DEFAULT_IDEMPOTENCY_TTL)
-                    logger.info(f"Cached idempotent response for hash: {key_hash[:8]} (status: {response.status_code})")
-                except Exception as save_err:
-                    logger.warning(f"Failed to save idempotent response to Redis: {save_err}")
-
-            return Response(
-                content=body_bytes,
-                status_code=response.status_code,
-                headers=dict(response.headers),
-                media_type=response.media_type,
-            )
+                        "headers": headers,
+                        "body": body.decode("utf-8", errors="replace"),
+                    }), ttl=DEFAULT_IDEMPOTENCY_TTL)
+                except Exception as err:
+                    logger.warning("Idempotency cache write failed: %s", err)
+            return Response(content=body, status_code=response.status_code, headers=dict(response.headers),
+                            media_type=response.media_type)
         finally:
-            if lock_acquired:
+            if token is not None:
                 try:
-                    await cache.delete(lock_key)
+                    await self.store.delete_if(lock_key, token)
                 except Exception:
                     pass
-
-
-def idempotent(timeout: int = 3600):
-    """
-    Decorator to cache responses using an Idempotency-Key header.
-    """
-    def decorator(func):
-        @wraps(func)
-        async def wrapper(*args, **kwargs):
-            request: Request | None = None
-            for value in kwargs.values():
-                if isinstance(value, Request):
-                    request = value
-                    break
-            if request is None:
-                for value in args:
-                    if isinstance(value, Request):
-                        request = value
-                        break
-            if not request:
-                return await func(*args, **kwargs)
-                
-            key = request.headers.get("Idempotency-Key") or request.headers.get("idempotency-key")
-            if not key:
-                return await func(*args, **kwargs)
-                
-            key_hash = scoped_key_hash(request, key)
-            cache_key = f"idempotency:{key_hash}"
-            
-            try:
-                cached = await cache.get(cache_key)
-                if cached:
-                    logger.info(f"Idempotency hit for key: {key}")
-                    data = json.loads(cached)
-                    return JSONResponse(content=data, headers={"X-Cache": "HIT-IDEMPOTENT"})
-            except Exception:
-                pass
-                
-            response = await func(*args, **kwargs)
-            
-            try:
-                if hasattr(response, "model_dump"):
-                    response_data = response.model_dump()
-                elif hasattr(response, "dict"):
-                    response_data = response.dict()
-                else:
-                    response_data = response
-                    
-                await cache.set(cache_key, json.dumps(response_data), ttl=timeout)
-            except Exception as e:
-                logger.error(f"Failed to cache idempotency response: {e}")
-                
-            return response
-        return wrapper
-    return decorator

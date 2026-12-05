@@ -21,15 +21,30 @@ REPORTS = {
         "data": "FreshRetailNet-50K (public, CC BY 4.0)",
         "regenerate": "python -m backend.ml.forecast_eval",
     },
+    "demand_forecast_rolling": {
+        "question": "Does the forecaster's lead over the best baseline hold across five rolling origins?",
+        "data": "FreshRetailNet-50K (public, CC BY 4.0)",
+        "regenerate": "python -m backend.ml.forecast_eval --rolling",
+    },
+    "demand_estimate": {
+        "question": "Does the stockout-aware demand estimate used in pricing beat the observed-sales rate?",
+        "data": "FreshRetailNet-50K hourly sales with stock-out flags (public, CC BY 4.0)",
+        "regenerate": "python -m backend.ml.demand_eval",
+    },
     "markdown_policy": {
         "question": "Profit and waste of each markdown policy, and the production rule's distance from optimal",
         "data": "simulation with stated demand assumptions; not a measurement of real stores",
         "regenerate": "python -m backend.ml.markdown_policy_sim",
     },
+    "off_policy_evaluation": {
+        "question": "Can logged, explored markdowns estimate a candidate policy's value before it is switched on?",
+        "data": "simulation with known ground truth; not a measurement of real stores",
+        "regenerate": "python -m backend.ml.ope_sim",
+    },
     "load_test": {
-        "question": "Latency and throughput of order ingestion and the decision queue on one machine",
-        "data": "local server and a throwaway SQLite database",
-        "regenerate": "python loadtest/run_load.py",
+        "question": "Latency, throughput and duplicate-safety of ingestion and the decision loop on Postgres",
+        "data": "4-worker local API against a temporary Neon Postgres branch",
+        "regenerate": "python loadtest/run_load.py --database-url-env LOADTEST_DATABASE_URL",
     },
 }
 

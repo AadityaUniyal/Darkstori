@@ -53,3 +53,34 @@ async def test_order_event_ingestion_is_idempotent_and_tenant_scoped():
         with pytest.raises(HTTPException) as exc:
             await ingest_order_event(event, Response(), db, {"role": "admin", "organization_id": organization.id + 999})
         assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_offset_timestamps_are_stored_as_naive_utc():
+    """Webhooks send ``Z`` or ``+05:30``; columns are naive UTC (asyncpg rejects aware values)."""
+    from datetime import timedelta
+
+    from backend.database.models.models import UTCDateTime
+
+    column_type = UTCDateTime()
+    ist = timezone(timedelta(hours=5, minutes=30))
+    assert column_type.process_bind_param(datetime(2026, 12, 5, 14, 0, tzinfo=ist), None) == datetime(2026, 12, 5, 8, 30)
+    assert column_type.process_bind_param(datetime(2026, 12, 5, 8, 30), None) == datetime(2026, 12, 5, 8, 30)
+    assert column_type.process_bind_param(None, None) is None
+
+    await init_db()
+    async with AsyncSessionLocal() as db:
+        organization = Organization(name="offset-timestamp-workspace")
+        db.add(organization)
+        await db.flush()
+        store = DarkStore(store_name="Offset store", platform="Darkstori", city="Pune",
+                          latitude=18.52, longitude=73.85, organization_id=organization.id)
+        db.add(store)
+        await db.commit()
+        event = OrderEventIn(source="oms", source_event_id="offset-1", store_id=store.id, event_type="created",
+                             occurred_at=datetime(2026, 12, 5, 14, 0, tzinfo=ist), order_value=99.0)
+        accepted = await ingest_order_event(event, Response(status_code=201), db,
+                                            {"role": "admin", "organization_id": organization.id})
+        assert accepted["status"] == "accepted" and accepted["id"] and accepted["received_at"] is not None
+        row = (await db.execute(select(OrderEvent).where(OrderEvent.source_event_id == "offset-1"))).scalar_one()
+        assert row.occurred_at.replace(tzinfo=None) == datetime(2026, 12, 5, 8, 30)

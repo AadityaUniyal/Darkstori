@@ -20,6 +20,8 @@ Concurrency:
 
 import asyncio
 from datetime import datetime, timedelta
+
+import numpy as np
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -36,7 +38,7 @@ from backend.database.models.models import (
     AuditLog, DarkStore, MarkdownDecision, OutboxEvent, ProductBatch, StockLedger, User,
 )
 from backend.ml.markdown_policy_sim import Batch, Market, evaluate as evaluate_policies
-from backend.services import markdown_policy, outbox
+from backend.services import demand, exploration, markdown_policy, ope, outbox
 from backend.services.catalog_webhook import (
     PRICE_MARKDOWN_EVENT, build_price_markdown_payload, delivery_configured,
 )
@@ -67,6 +69,8 @@ class ApplyRecommendationRequest(BaseModel):
 
 class PolicyChangeRequest(BaseModel):
     policy: Literal["sigmoid", "dp"]
+    # Share of recommendations drawn from the guarded action set; None leaves it unchanged.
+    exploration_rate: float | None = Field(default=None, ge=0.0, le=exploration.MAX_EXPLORATION_RATE)
 
 
 class OutcomeRequest(BaseModel):
@@ -110,7 +114,7 @@ def _recorded_freshness(batch: ProductBatch) -> float | None:
     return min(1.0, max(0.0, float(batch.freshness_score)))
 
 
-def _plan_inputs(batch: ProductBatch, store: DarkStore, now: datetime, demand) -> dict:
+def _plan_inputs(batch: ProductBatch, store: DarkStore, now: datetime, estimate) -> dict:
     """Plain values for ``markdown_policy.recommend`` (safe to use off the event loop)."""
     return {
         "policy_setting": store.markdown_policy or markdown_policy.DEFAULT_POLICY,
@@ -118,50 +122,79 @@ def _plan_inputs(batch: ProductBatch, store: DarkStore, now: datetime, demand) -
         "base_price": float(batch.base_price),
         "freshness": _recorded_freshness(batch),
         "hours_left": max(0.0, _hours_left(batch, now)),
-        "demand": demand or markdown_policy.DemandEstimate(units_per_hour=None),
+        "demand": estimate or markdown_policy.DemandEstimate(units_per_hour=None),
+        "start_hour": (now + demand.LOCAL_UTC_OFFSET).hour,
     }
 
 
-async def _demand_estimates(db: AsyncSession, pairs: set[tuple[int, str]]) -> dict:
-    """Recent sales rate per (store, product) from SOLD movements in the stock ledger.
+def _with_exploration(plan: dict, batch: ProductBatch, store: DarkStore, recommendation_id: str) -> dict:
+    """The plan with its discount replaced by the logging policy's draw (``backend.services.exploration``)."""
+    choice = exploration.choose(recommendation_id, plan["discount"],
+                                min(1.0, max(0.0, float(batch.discount_rate or 0.0))),
+                                store.exploration_rate or 0.0)
+    return {**plan, "discount": choice["discount"], "exploration": choice}
 
-    Write-offs and count corrections are stock leaving the shelf without a
-    buyer, so they are excluded: counting them would overstate demand.
+
+async def _demand_estimates(db: AsyncSession, pairs: set[tuple[int, str]]) -> dict:
+    """Full-price demand per (store, product) from the stock ledger (``backend.services.demand``).
+
+    Reads every store of the organization that sells the product (the session's
+    tenant filter keeps it to the caller's organization), so a store with
+    little history is pooled toward the others. Only SOLD rows count as sales;
+    write-offs and corrections change stock but are not demand, markdown
+    outcomes and sales below the product's full price are discounted sales.
     """
     if not pairs:
         return {}
     now = outbox.utcnow()  # ledger times are naive UTC
     since = now - timedelta(days=markdown_policy.VELOCITY_WINDOW_DAYS)
-    is_depletion = and_(
-        StockLedger.event_type == "SOLD",
-        StockLedger.quantity_changed < 0,
-        # Markdown-window sales happen at a discount; they would overstate the full-price rate.
-        func.coalesce(StockLedger.source, "") != MARKDOWN_OUTCOME_SOURCE,
-    )
+    skus = {name for _, name in pairs}
     moved_at = func.coalesce(StockLedger.occurred_at, StockLedger.created_at)
-    rows = (await db.execute(
+    summary = (await db.execute(
         select(
-            StockLedger.store_id,
-            StockLedger.sku_name,
-            func.sum(case((is_depletion, -StockLedger.quantity_changed), else_=0)),
-            func.sum(case((is_depletion, 1), else_=0)),
-            func.min(moved_at),
+            StockLedger.store_id, StockLedger.sku_name, func.min(moved_at),
+            func.sum(case((moved_at < since, StockLedger.quantity_changed), else_=0)),
         )
-        .where(
-            StockLedger.store_id.in_({store_id for store_id, _ in pairs}),
-            StockLedger.sku_name.in_({name for _, name in pairs}),
-            moved_at >= since,
-        )
+        .where(StockLedger.sku_name.in_(skus))
         .group_by(StockLedger.store_id, StockLedger.sku_name)
     )).all()
-    estimates = {}
-    for store_id, sku_name, units, events, first_seen in rows:
-        if isinstance(first_seen, str):
-            first_seen = datetime.fromisoformat(first_seen)
-        start = max(first_seen or since, since)
-        estimates[(store_id, sku_name)] = markdown_policy.depletion_estimate(
-            units or 0, events or 0, (now - start).total_seconds() / 3600,
+    rows = (await db.execute(
+        select(StockLedger.store_id, StockLedger.sku_name, moved_at, StockLedger.quantity_changed,
+               StockLedger.event_type, StockLedger.source, StockLedger.unit_price)
+        .where(StockLedger.sku_name.in_(skus), moved_at >= since)
+        .order_by(moved_at, StockLedger.id)
+    )).all()
+
+    def as_time(value):
+        return datetime.fromisoformat(value) if isinstance(value, str) else value
+
+    full_price: dict[str, float] = {}
+    for _, sku, _, _, event_type, _, unit_price in rows:
+        if event_type == "SOLD" and unit_price:
+            full_price[sku] = max(full_price.get(sku, 0.0), float(unit_price))
+    movements: dict[tuple[int, str], list] = {}
+    for store_id, sku, at, delta, event_type, source, unit_price in rows:
+        kind = demand.OTHER
+        if event_type == "SOLD" and delta < 0:
+            discounted = (source or "") == MARKDOWN_OUTCOME_SOURCE or (
+                unit_price is not None and float(unit_price) < 0.98 * full_price.get(sku, 0.0))
+            kind = demand.DISCOUNTED_SALE if discounted else demand.SALE
+        movements.setdefault((store_id, sku), []).append(demand.Movement(as_time(at), int(delta), kind))
+
+    intervals = {}
+    for store_id, sku, first_seen, opening in summary:
+        start = max(since, as_time(first_seen) or since)
+        intervals[(store_id, sku)] = demand.ledger_intervals(
+            movements.get((store_id, sku), []), int(opening or 0) if start == since else 0, start, now,
         )
+    estimates = {}
+    for store_id, sku in pairs:
+        own = intervals.get((store_id, sku))
+        others = [iv for (other, name), iv in intervals.items() if name == sku and other != store_id]
+        if own is None and not others:
+            continue
+        own = own or demand.Intervals(np.zeros(0), np.zeros(0), np.zeros(0, dtype=bool), 0.0, 0.0, True)
+        estimates[(store_id, sku)] = demand.estimate(own, others)
     return estimates
 
 
@@ -210,6 +243,8 @@ def _recommendation(batch: ProductBatch, store: DarkStore, now: datetime, plan: 
         "fallback_reason": plan["fallback_reason"],
         "shadow": {"policy": shadow["policy"], "discount_pct": round(shadow["discount"] * 100, 1)} if shadow else None,
         "model": plan["model"],
+        # True when this discount was drawn at random for policy evaluation.
+        "explored": bool((plan.get("exploration") or {}).get("explored")),
         "method": markdown_policy.describe(plan["policy"]),
         "evidence_source": "product_batches + stock_ledger" if plan["model"] else "product_batches",
         "evidence_timestamp": now.isoformat(),
@@ -314,13 +349,14 @@ async def get_decision_queue(
         for decision in decisions:
             decisions_by_batch.setdefault(decision.batch_id, []).append(decision)
 
-    demand = await _demand_estimates(db, {(store.id, batch.product_name) for batch, store in rows})
-    inputs = [_plan_inputs(batch, store, now, demand.get((store.id, batch.product_name))) for batch, store in rows]
+    estimates = await _demand_estimates(db, {(store.id, batch.product_name) for batch, store in rows})
+    inputs = [_plan_inputs(batch, store, now, estimates.get((store.id, batch.product_name))) for batch, store in rows]
     plans = await asyncio.to_thread(lambda: [markdown_policy.recommend(**item) for item in inputs])
 
     active = []
     held = 0
     for (batch, store), plan in zip(rows, plans):
+        plan = _with_exploration(plan, batch, store, _recommendation_id(batch))
         recommendation = _recommendation(batch, store, now, plan)
         batch_decisions = decisions_by_batch.get(batch.id, [])
         # An applied decision awaiting its outcome wins even if the batch's
@@ -504,10 +540,11 @@ async def apply_recommendation(
     if batch.quantity <= 0:
         raise HTTPException(status_code=409, detail="Batch has zero remaining units after physical count adjustment")
 
-    demand = await _demand_estimates(db, {(store.id, batch.product_name)})
+    estimates = await _demand_estimates(db, {(store.id, batch.product_name)})
     plan = await asyncio.to_thread(
-        lambda: markdown_policy.recommend(**_plan_inputs(batch, store, now, demand.get((store.id, batch.product_name))))
+        lambda: markdown_policy.recommend(**_plan_inputs(batch, store, now, estimates.get((store.id, batch.product_name))))
     )
+    plan = _with_exploration(plan, batch, store, recommendation_id)
     discount = plan["discount"]
     next_price = round(float(batch.base_price) * (1.0 - discount), 2)
     if next_price >= float(batch.current_price) - 0.009:
@@ -533,12 +570,19 @@ async def apply_recommendation(
     decision.applied_quantity = int(batch.quantity)
     decision.physical_variance = variance
     decision.policy = plan["policy"]
+    decision.propensity = plan["exploration"]["propensity"]
     decision.policy_snapshot = {
         "policy_setting": plan["policy_setting"],
         "discount": discount,
         "fallback_reason": plan["fallback_reason"],
         "shadow": plan["shadow"],
         "model": plan["model"],
+        # Everything off-policy evaluation needs about this decision.
+        "exploration": plan["exploration"],
+        "targets": plan["targets"],
+        "action_values": plan["action_values"],
+        "base_price": float(batch.base_price),
+        "quantity": int(batch.quantity),
     }
     decision.applied_at = applied_at
     decision.updated_at = applied_at
@@ -573,6 +617,8 @@ async def apply_recommendation(
             "decision_id": decision.id,
             "outbox_event_id": event.event_id,
             "policy": plan["policy"],
+            "explored": plan["exploration"]["explored"],
+            "propensity": plan["exploration"]["propensity"],
             "method": markdown_policy.describe(plan["policy"]),
             "applied_at": applied_at.isoformat(),
             "shrinkage_reason": body.shrinkage_reason if body else None,
@@ -585,6 +631,8 @@ async def apply_recommendation(
         "decision_id": decision.id,
         "status": "applied",
         "policy": plan["policy"],
+        "explored": plan["exploration"]["explored"],
+        "propensity": plan["exploration"]["propensity"],
         "before": before,
         "after": after,
         "batch_version": batch.version_id,
@@ -603,6 +651,7 @@ def _store_policy(store: DarkStore) -> dict:
         "store_name": store.store_name or store.name or f"Store {store.id}",
         "city": store.city,
         "markdown_policy": store.markdown_policy or markdown_policy.DEFAULT_POLICY,
+        "exploration_rate": float(store.exploration_rate or 0.0),
     }
 
 
@@ -620,6 +669,7 @@ async def list_store_policies(
     return {
         "policies": list(markdown_policy.POLICIES),
         "default": markdown_policy.DEFAULT_POLICY,
+        "max_exploration_rate": exploration.MAX_EXPLORATION_RATE,
         "stores": [_store_policy(store) for store in stores],
     }
 
@@ -635,16 +685,20 @@ async def set_store_policy(
     store = await db.scalar(select(DarkStore).where(DarkStore.id == store_id, _org_filter(payload)))
     if store is None:
         raise HTTPException(status_code=404, detail="Store not found")
-    previous = store.markdown_policy or markdown_policy.DEFAULT_POLICY
+    previous = {"markdown_policy": store.markdown_policy or markdown_policy.DEFAULT_POLICY,
+                "exploration_rate": float(store.exploration_rate or 0.0)}
     store.markdown_policy = request.policy
+    if request.exploration_rate is not None:
+        store.exploration_rate = request.exploration_rate
     db.add(AuditLog(
         organization_id=store.organization_id,
         user_id=await _user_id_if_present(db, payload),
         action="MARKDOWN_POLICY_CHANGE",
         target_table="dark_stores",
         target_id=store.id,
-        previous_state={"markdown_policy": previous},
-        new_state={"markdown_policy": request.policy, "changed_at": outbox.utcnow().isoformat()},
+        previous_state=previous,
+        new_state={"markdown_policy": request.policy, "exploration_rate": float(store.exploration_rate or 0.0),
+                   "changed_at": outbox.utcnow().isoformat()},
     ))
     await _commit_or_conflict(db)
     return _store_policy(store)
@@ -672,6 +726,109 @@ async def run_policy_simulation(
         "caveat": "Simulated with assumed demand parameters; not a measurement of real stores.",
         "assumptions": meta,
         "policies": result,
+    }
+
+
+MIN_EVALUATION_DECISIONS = 30
+
+
+def _logged_round(decision: MarkdownDecision) -> dict | None:
+    """One completed decision as a bandit round, or None if it lacks what evaluation needs."""
+    snap = decision.policy_snapshot or {}
+    base, quantity = snap.get("base_price"), decision.applied_quantity or snap.get("quantity")
+    if decision.propensity is None or not snap.get("targets") or not base or not quantity:
+        return None
+    value = float(base) * int(quantity)
+    net = float(decision.sold_revenue_inr or 0.0) \
+        - markdown_policy.DISPOSAL_COST_RATIO * float(base) * int(decision.wasted_units or 0)
+    explored = snap.get("exploration") or {}
+    return {
+        "reward": net / value,
+        "propensity": float(decision.propensity),
+        "action": float(decision.discount_rate),
+        "default": explored.get("default_discount", decision.discount_rate),
+        "actions": explored.get("actions"),
+        "explored": bool(explored.get("explored")),
+        "targets": snap["targets"],
+        "action_values": snap.get("action_values"),
+        "value": value,
+    }
+
+
+def _rounded(estimate: dict | None) -> dict | None:
+    if estimate is None:
+        return None
+    return {"estimate": round(estimate["estimate"], 4),
+            "se": None if estimate["se"] is None else round(estimate["se"], 4),
+            "ci95": None if estimate["ci95"] is None else [round(x, 4) for x in estimate["ci95"]]}
+
+
+@router.get("/policy-evaluation")
+async def evaluate_policies_off_policy(
+    days: int = Query(90, ge=7, le=365),
+    db: AsyncSession = Depends(get_db),
+    payload: dict = Depends(verify_token),
+):
+    """Estimate how each markdown policy would have done on the completed decisions logged here.
+
+    Uses the propensity recorded with every applied markdown
+    (``backend.services.ope``: DM, IPS, SNIPS, DR). The reward is net revenue
+    (sold revenue minus disposal cost of wasted units) as a share of the
+    batch's value at full price. Dismissed recommendations have no outcome and
+    are counted, not imputed.
+    """
+    since = outbox.utcnow() - timedelta(days=days)
+    decisions = (await db.execute(
+        select(MarkdownDecision)
+        .join(DarkStore, MarkdownDecision.store_id == DarkStore.id)
+        .where(_org_filter(payload), MarkdownDecision.created_at >= since)
+    )).scalars().all()
+    states: dict[str, int] = {}
+    for d in decisions:
+        states[d.state] = states.get(d.state, 0) + 1
+    rounds = [r for r in (_logged_round(d) for d in decisions if d.state == "completed") if r is not None]
+
+    logged = None
+    if rounds:
+        rewards = np.array([r["reward"] for r in rounds])
+        logged = {"estimate": round(float(rewards.mean()), 4),
+                  "se": round(float(rewards.std(ddof=1) / np.sqrt(len(rewards))), 4) if len(rewards) > 1 else None}
+
+    targets = {}
+    for name in markdown_policy.POLICIES:
+        # A target is evaluable on a decision only if the logging policy could have taken its action.
+        usable = [r for r in rounds if r["targets"].get(name) is not None and any(
+            exploration.same_action(r["targets"][name], a) for a in (r["actions"] or [r["default"]]))]
+        with_model = bool(usable) and all(r["action_values"] for r in usable)
+        result = ope.evaluate(
+            [r["reward"] for r in usable], [r["propensity"] for r in usable],
+            [r["action"] for r in usable], [r["targets"][name] for r in usable],
+            [ope.interpolate(r["action_values"], r["action"]) / r["value"] for r in usable] if with_model else None,
+            [ope.interpolate(r["action_values"], r["targets"][name]) / r["value"] for r in usable]
+            if with_model else None,
+        )
+        targets[name] = {
+            "evaluable_decisions": result["n"],
+            "matching_decisions": result["matches"],
+            "effective_sample_size": round(result["ess"], 1),
+            "max_weight": round(result["max_weight"], 1),
+            **{k: _rounded(result[k]) for k in ope.ESTIMATORS},
+        }
+
+    return {
+        "window_days": days,
+        "reward": "net revenue (sold revenue minus disposal cost of wasted units) / batch value at full price",
+        "decisions": states,
+        "completed_with_propensity": len(rounds),
+        "explored_share": round(sum(r["explored"] for r in rounds) / len(rounds), 3) if rounds else None,
+        "logging_policy": logged,
+        "targets": targets,
+        "enough_data": len(rounds) >= MIN_EVALUATION_DECISIONS,
+        "method": "Off-policy evaluation from logged propensities (backend/services/ope.py); "
+                  "estimator behaviour checked in docs/evaluation/off_policy_evaluation.md",
+        "caveat": "Estimates from recorded outcomes of applied markdowns only. Dismissed recommendations have "
+                  "no outcome and are not imputed. With few decisions the intervals are wide; DM and DR rely "
+                  "on the pricing model.",
     }
 
 

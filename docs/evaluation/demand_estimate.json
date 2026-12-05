@@ -1,0 +1,342 @@
+{
+  "result": {
+    "synthetic_stockouts": {
+      "min_daily_units": 3.0,
+      "series_per_origin": 48550.625,
+      "added_stockout_hour_share": 0.37504837168819827,
+      "estimate_ratio_capped_over_uncapped": {
+        "production": 0.6437810200579251,
+        "in_stock": 1.021634282926912,
+        "censored": 1.2210469142040292,
+        "censored_profile": 0.9364740788369067,
+        "shipped": 0.9233210200163937
+      },
+      "median_series_ratio": {
+        "production": 0.6434108527131781,
+        "in_stock": 0.9076483655982226,
+        "censored": 1.19466114146115,
+        "censored_profile": 0.9299848574598372,
+        "shipped": 0.9156265398160149
+      },
+      "deviance": {
+        "production": {
+          "uncapped": 1.2381502561160376,
+          "capped": 1.3769732737955478
+        },
+        "in_stock": {
+          "uncapped": 1.2216329613451886,
+          "capped": 1.2558456417656543
+        },
+        "censored": {
+          "uncapped": 1.2250199055126858,
+          "capped": 1.2823292016976853
+        },
+        "censored_profile": {
+          "uncapped": 0.9686122668717851,
+          "capped": 0.9621459095313979
+        },
+        "shipped": {
+          "uncapped": 0.9675625417362839,
+          "capped": 0.9600074783983206
+        }
+      }
+    },
+    "cold_start": {
+      "history_days": 2,
+      "production": {
+        "wape": 1.1985540000309656,
+        "bias": -0.14265760091302604,
+        "mean_poisson_deviance": 1.2856173769014005,
+        "wape_72h_total": 0.3327399433655275,
+        "scored_hours": 22459923
+      },
+      "without_pooling": {
+        "wape": 1.0853093521437427,
+        "bias": 0.13680923075450316,
+        "mean_poisson_deviance": 1.0250176844908796,
+        "wape_72h_total": 0.3354760091888389,
+        "scored_hours": 22459923
+      },
+      "with_pooling": {
+        "wape": 1.067951503043895,
+        "bias": 0.10582249304594432,
+        "mean_poisson_deviance": 0.9673315179297638,
+        "wape_72h_total": 0.2850000495700375,
+        "scored_hours": 22459923
+      },
+      "deviance_reduction": {
+        "point": 0.05627821591172673,
+        "ci95_low": 0.05419803041184233,
+        "ci95_high": 0.058328121379175105
+      },
+      "wape_reduction": {
+        "point": 0.015993457593967825,
+        "ci95_low": 0.014486774674709787,
+        "ci95_high": 0.017859098402699714
+      }
+    },
+    "chosen_prior_strength_hours": 24.0,
+    "shipped_prior_strength_hours": 24.0,
+    "tuning": {
+      "0": {
+        "wape": 1.1267764150383677,
+        "bias": 0.1649890786589045,
+        "mean_poisson_deviance": 0.9390624379318249,
+        "wape_72h_total": 0.3270622061794197,
+        "scored_hours": 5511913
+      },
+      "6": {
+        "wape": 1.1264481874552181,
+        "bias": 0.1639744936175946,
+        "mean_poisson_deviance": 0.9384877572420672,
+        "wape_72h_total": 0.32546300645093185,
+        "scored_hours": 5511913
+      },
+      "24": {
+        "wape": 1.125992356418033,
+        "bias": 0.16145500706061805,
+        "mean_poisson_deviance": 0.9375891797212437,
+        "wape_72h_total": 0.32241553296039965,
+        "scored_hours": 5511913
+      },
+      "72": {
+        "wape": 1.1263203910808455,
+        "bias": 0.15656921070626226,
+        "mean_poisson_deviance": 0.9376384611678318,
+        "wape_72h_total": 0.3205913737982125,
+        "scored_hours": 5511913
+      },
+      "168": {
+        "wape": 1.129174968029079,
+        "bias": 0.15077918996847398,
+        "mean_poisson_deviance": 0.9411770860167663,
+        "wape_72h_total": 0.32643582091318096,
+        "scored_hours": 5511913
+      }
+    },
+    "overall": {
+      "production": {
+        "wape": 1.2104893860987391,
+        "bias": -0.12741624774210264,
+        "mean_poisson_deviance": 1.230921497551868,
+        "wape_72h_total": 0.3079832671824862,
+        "scored_hours": 22459923
+      },
+      "in_stock": {
+        "wape": 1.2864065024736338,
+        "bias": 0.12397195196190072,
+        "mean_poisson_deviance": 1.2121550526149607,
+        "wape_72h_total": 0.31060209157617247,
+        "scored_hours": 22459923
+      },
+      "censored": {
+        "wape": 1.3023313272642303,
+        "bias": 0.15152998232599274,
+        "mean_poisson_deviance": 1.2225311049170147,
+        "wape_72h_total": 0.3276398169492534,
+        "scored_hours": 22459923
+      },
+      "censored_profile": {
+        "wape": 1.075015712228285,
+        "bias": 0.13459977067880283,
+        "mean_poisson_deviance": 0.9630382585160241,
+        "wape_72h_total": 0.27985752666673896,
+        "scored_hours": 22459923
+      },
+      "shipped": {
+        "wape": 1.0745821758319807,
+        "bias": 0.13200761229239033,
+        "mean_poisson_deviance": 0.9617997783557034,
+        "wape_72h_total": 0.2766519646096803,
+        "scored_hours": 22459923
+      }
+    },
+    "heavily_censored": {
+      "production": {
+        "wape": 1.1292123569399317,
+        "bias": -0.2662425368680649,
+        "mean_poisson_deviance": 1.3299556542367978,
+        "wape_72h_total": 0.35647013153029555,
+        "scored_hours": 7423964
+      },
+      "in_stock": {
+        "wape": 1.238864878898254,
+        "bias": 0.1421164326861134,
+        "mean_poisson_deviance": 1.269720433484485,
+        "wape_72h_total": 0.3218672372464444,
+        "scored_hours": 7423964
+      },
+      "censored": {
+        "wape": 1.2720365986460909,
+        "bias": 0.19507887221054804,
+        "mean_poisson_deviance": 1.2975214203551573,
+        "wape_72h_total": 0.35805978392172944,
+        "scored_hours": 7423964
+      },
+      "censored_profile": {
+        "wape": 1.0319640995315846,
+        "bias": 0.1472264476102237,
+        "mean_poisson_deviance": 1.0031105831235876,
+        "wape_72h_total": 0.28543039394270375,
+        "scored_hours": 7423964
+      },
+      "shipped": {
+        "wape": 1.0289396017734675,
+        "bias": 0.1391608391650509,
+        "mean_poisson_deviance": 1.0001092287255489,
+        "wape_72h_total": 0.27867043682821835,
+        "scored_hours": 7423964
+      }
+    },
+    "heavily_censored_series": 44121,
+    "reductions": {
+      "deviance_shipped_vs_production": {
+        "point": 0.2186343481135152,
+        "ci95_low": 0.21662772934182853,
+        "ci95_high": 0.22086983394513532
+      },
+      "shipped_vs_production": {
+        "point": 0.11227459887506408,
+        "ci95_low": 0.10963980565449488,
+        "ci95_high": 0.11482194437798908
+      },
+      "shipped_vs_in_stock": {
+        "point": 0.16466360068480346,
+        "ci95_low": 0.1629317348828514,
+        "ci95_high": 0.16635472493572231
+      },
+      "heavy_shipped_vs_production": {
+        "point": 0.0887988468689757,
+        "ci95_low": 0.08486321627561767,
+        "ci95_high": 0.09329376293668468
+      }
+    },
+    "wape_by_origin": {
+      "41": {
+        "production": 1.2051530171160632,
+        "in_stock": 1.2847799086897524,
+        "censored": 1.294139334930961,
+        "censored_profile": 1.095245672701271,
+        "shipped": 1.0943982511802597
+      },
+      "48": {
+        "production": 1.245153642051644,
+        "in_stock": 1.3436664324733427,
+        "censored": 1.3775953232019498,
+        "censored_profile": 1.1407040127587147,
+        "shipped": 1.1399393635452986
+      },
+      "55": {
+        "production": 1.259341311388137,
+        "in_stock": 1.3427102592148243,
+        "censored": 1.354233222483777,
+        "censored_profile": 1.1357863346589632,
+        "shipped": 1.1342214267506245
+      },
+      "62": {
+        "production": 1.2411337112926915,
+        "in_stock": 1.322801169752065,
+        "censored": 1.3321462534965995,
+        "censored_profile": 1.1070542931442358,
+        "shipped": 1.1066030381163008
+      },
+      "69": {
+        "production": 1.2201868055685672,
+        "in_stock": 1.289616779730553,
+        "censored": 1.32110850252478,
+        "censored_profile": 1.0931676774590318,
+        "shipped": 1.0928231600991758
+      },
+      "76": {
+        "production": 1.2369756066770499,
+        "in_stock": 1.3109111595188734,
+        "censored": 1.3190023403289928,
+        "censored_profile": 1.1005971635636442,
+        "shipped": 1.100483428706439
+      },
+      "83": {
+        "production": 1.1362999888338408,
+        "in_stock": 1.18881461228563,
+        "censored": 1.1949651368189087,
+        "censored_profile": 0.9686151532021884,
+        "shipped": 0.9688371682819789
+      },
+      "90": {
+        "production": 1.1638290874849762,
+        "in_stock": 1.237586303114163,
+        "censored": 1.2571224280231619,
+        "censored_profile": 0.9972308040993086,
+        "shipped": 0.9973598379447554
+      }
+    },
+    "history_stockout_hour_share": 0.23069406250000002,
+    "sale_hours_censored_share": 0.030563689156056503,
+    "profile_full_period": [
+      0.211,
+      0.119,
+      0.071,
+      0.051,
+      0.063,
+      0.225,
+      0.656,
+      1.273,
+      1.965,
+      2.29,
+      2.174,
+      1.618,
+      1.26,
+      1.191,
+      1.419,
+      1.886,
+      2.103,
+      1.648,
+      1.144,
+      0.918,
+      0.78,
+      0.474,
+      0.294,
+      0.168
+    ],
+    "shipped_profile": [
+      0.211,
+      0.12,
+      0.071,
+      0.051,
+      0.063,
+      0.225,
+      0.656,
+      1.274,
+      1.966,
+      2.291,
+      2.175,
+      1.619,
+      1.26,
+      1.191,
+      1.42,
+      1.887,
+      2.104,
+      1.649,
+      1.142,
+      0.908,
+      0.781,
+      0.474,
+      0.294,
+      0.168
+    ],
+    "runtime_s": 868.6572484970093
+  },
+  "meta": {
+    "series": 50000,
+    "report_dates": [
+      "2024-05-08",
+      "2024-05-15",
+      "2024-05-22",
+      "2024-05-29",
+      "2024-06-05",
+      "2024-06-12",
+      "2024-06-19",
+      "2024-06-26"
+    ],
+    "runtime_s": 884.3353128433228
+  }
+}

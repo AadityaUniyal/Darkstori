@@ -352,8 +352,24 @@ const getStorePolicies = async (city) => {
   return response.data;
 };
 
-const setStorePolicy = async (storeId, policy) => {
-  const response = await apiClient.put(`/api/v1/decision-loop/stores/${storeId}/markdown-policy`, { policy });
+const setStorePolicy = async (storeId, policy, explorationRate) => {
+  const body = explorationRate == null ? { policy } : { policy, exploration_rate: explorationRate };
+  const response = await apiClient.put(`/api/v1/decision-loop/stores/${storeId}/markdown-policy`, body);
+  return response.data;
+};
+
+const getInboundSigningStatus = async () => {
+  const response = await apiClient.get('/api/v1/ingestion/storefront/webhook/secret');
+  return response.data;
+};
+
+const rotateInboundSigningSecret = async () => {
+  const response = await apiClient.post('/api/v1/ingestion/storefront/webhook/secret/rotate');
+  return response.data;
+};
+
+const getPolicyEvaluation = async (days = 90) => {
+  const response = await apiClient.get('/api/v1/decision-loop/policy-evaluation', { params: { days } });
   return response.data;
 };
 
@@ -419,6 +435,9 @@ export const api = {
   recordDecisionFeedback,
   recordDecisionOutcome,
   getPolicySimulation,
+  getPolicyEvaluation,
+  getInboundSigningStatus,
+  rotateInboundSigningSecret,
   getStorePolicies,
   setStorePolicy,
 

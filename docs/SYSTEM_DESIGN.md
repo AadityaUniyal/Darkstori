@@ -12,10 +12,12 @@ description of what exists. Measured figures appear only in
 | --- | --- | --- |
 | Auth, tenancy, audit | Implemented, tested | JWT access + rotating refresh tokens, roles, session-level tenant isolation |
 | Stock ingestion and ledger | Implemented, tested | Snapshots become append-only movements; idempotency keys stored in Postgres; stale snapshots ignored |
-| Order-event ingestion | Implemented, tested | HMAC-signed webhook and authenticated API; idempotent on a unique constraint |
+| Order-event ingestion | Implemented, tested | Webhook signed per organization (org and timestamp in the signed string, 5-minute window) and authenticated API; idempotent on a unique constraint |
 | Expiry markdown decision loop | Implemented, tested | Rule or DP policy per store, explicit decision state machine, transactional outbox, optimistic locking, outcomes posted to the ledger; UI at `/decisions` |
 | Public sandbox | Implemented, tested | Shared sample workspace that reseeds itself; a stand-in catalog receiver so outbox delivery can be watched |
-| Demand forecasting | Evaluated offline | LightGBM backtest on a public dataset; not wired into the live policy |
+| Demand estimate for pricing | Implemented, evaluated | Stockout-aware (censored Poisson) rate with a time-of-day profile and pooling across stores, backtested on 50,000 series; feeds the live plan |
+| Policy evaluation | Implemented, evaluated in simulation | Guarded price exploration logs a propensity with every applied markdown; DM / IPS / SNIPS / DR estimates served live |
+| Demand forecasting (daily) | Evaluated offline | LightGBM backtest on a public dataset, single and rolling origin; not used by the plan |
 
 ## 2. Architecture
 
@@ -91,16 +93,43 @@ the store-ownership rule.
 
 `POST /api/v1/ingestion/storefront/webhook/receive`
 
-1. Verify `HMAC-SHA256(body)` with a constant-time compare (hex or base64).
-2. Bind the organization from `X-Darkstori-Organization` as the tenant context.
-3. Require the referenced store to belong to that organization.
-4. Insert into `order_events`, which has a unique constraint on
+1. Look up the signing secret of the organization in `X-Darkstori-Organization`
+   (`organizations.inbound_webhook_secret`, Fernet-encrypted at rest, created and
+   rotated by an admin through `POST /ingestion/storefront/webhook/secret/rotate`).
+2. Verify `X-Darkstori-Signature: t=<unix>,v1=<HMAC-SHA256(secret, "t.org.body")>`
+   with a constant-time compare (`backend/services/inbound_webhook.py`). The
+   organization and timestamp are inside the signed string, so a request cannot be
+   re-addressed to another workspace, and it stops verifying 5 minutes after it was
+   signed. An organization without a secret is refused. The old platform-wide,
+   body-only signature is accepted only behind `ALLOW_LEGACY_INBOUND_SIGNATURE`.
+3. Bind the organization as the tenant context.
+4. Require the referenced store to belong to that organization.
+5. Insert into `order_events`, which has a unique constraint on
    `(organization_id, source, source_event_id)`. A concurrent duplicate that
    loses the constraint race returns `duplicate_ignored`, not a 500.
-5. Write an audit row in the same transaction.
+6. Write an audit row in the same transaction. A replay inside the window has
+   the same event id and is answered `duplicate_ignored`.
 
 The in-process dedup set is only a fast path and is updated after the commit;
 the database constraint is the source of truth.
+
+**Timestamps.** Every `DateTime` column is `TIMESTAMP WITHOUT TIME ZONE` holding
+UTC. Sources send `Z` or an offset, so the column type (`UTCDateTime` in
+`models.py`) converts aware values to UTC before binding. asyncpg rejects aware
+values for a naive column; SQLite accepted them, so the defect was invisible
+until the Postgres load test made every order insert fail.
+
+**Idempotency-Key on other mutations** (`backend/core/idempotency.py`). The key
+is scoped to tenant, method and path. One request per key runs: the lock is a
+single atomic `SET NX EX` (`cache.set_nx`), released compare-and-delete by its
+owner. A concurrent duplicate waits up to 5 s for the first response and
+replays it, or gets `409` with `Retry-After`; it never runs the handler. A
+completed 2xx response is stored for an hour with a fingerprint of the request
+body, and the same key with a different body is refused with `422`. With Redis
+the lock is shared by every instance (tested against a real Redis in CI with two
+app instances); without it the lock is per process, and the routes that matter
+have a database backstop: ingestion receipts, the `order_events` constraint and
+the `(batch_id, recommendation_key)` constraint on decisions.
 
 ## 6. Expiry markdown decision loop
 
@@ -122,21 +151,45 @@ in `dark_stores.markdown_policy` by an admin (`PUT
 - `sigmoid` (default): discount from recorded freshness alone.
 - `dp`: a finite-horizon dynamic programme over (hours left, units on hand)
   that maximises expected revenue minus disposal cost
-  (`backend/services/markdown_dp.py`). Demand per hour is the product's
-  full-price sales rate at that store over the last 14 days (`SOLD` movements
-  in `stock_ledger`, excluding sales recorded through markdown outcomes, which
-  were made at a discount), scaled by a constant price elasticity (1.5,
-  from the FreshRetailNet-50K estimate) and a linear freshness penalty. The
-  offline simulator calls the same solver, so the evaluated policy is the
+  (`backend/services/markdown_dp.py`). Demand per hour comes from
+  `backend/services/demand.py`: the ledger is replayed into intervals between
+  sales reports, counting only time with stock on the shelf; an interval whose
+  sales emptied the shelf is *censored* (demand was at least what sold) and
+  enters a Poisson likelihood as `P(D ≥ s)`. Exposure is weighted by a local
+  hour-of-day profile, and the rate is shrunk toward the same product's rate at
+  the organization's other stores (empirical-Bayes Gamma prior, 24 weighted
+  hours), which also covers a product new to a store. Discounted sales
+  (markdown outcomes, or below 98 % of full price) are excluded. The plan then
+  applies a constant price elasticity (1.5, the FreshRetailNet-50K estimate),
+  a linear freshness penalty and the same hour-of-day profile over the hours
+  ahead. The offline simulator calls the same solver, so the evaluated policy is the
   shipped one.
 - A `dp` store falls back to the rule, and says why, when the product has
-  fewer than 3 sales over 24 h of history, the batch has no
+  fewer than 3 sales reports over 24 h of history at this store and no other
+  store of the organization sells it, the batch has no
   freshness reading, or it has more than 500 units.
 - Whichever policy is active, the other is computed as a shadow and shown
   next to it, with the model's expected net revenue and leftover units for
   plan, rule and no markdown. Applied decisions store the policy, its inputs
   and those estimates (`markdown_decisions.policy`, `policy_snapshot`), so
   recorded outcomes can later be compared per policy.
+
+**Exploration and policy evaluation.** If every applied discount came from the
+store's policy, recorded outcomes could only say how that policy did. An admin
+can set `dark_stores.exploration_rate` ε (at most 0.3): a share ε of
+recommendations draws its discount uniformly from a guarded set (the plan's
+grid values deeper than the current discount, at most 70 %, plus the policy's
+own discount). Exploration never marks down a batch the policy would hold, the
+operator still approves every markdown, and the receipt says when a discount
+was drawn. The draw is a hash of the recommendation id, so the queue and the
+apply request agree without storing anything. Every applied decision records
+`propensity` = μ(a | x) = (1 − ε)·1[a = a₀] + ε / |A(x)|, what each policy would
+have done, and the plan's expected net of holding each discount.
+`GET /decision-loop/policy-evaluation` turns completed decisions into DM, IPS,
+SNIPS and doubly robust estimates of each policy's net revenue share, with
+intervals and effective sample size (`backend/services/ope.py`). Dismissed
+recommendations have no outcome and are counted, not imputed. A target can only
+be evaluated on decisions where the logging policy could have taken its action.
 
 A solve is `O(H · D · K · Q)` for `H` hours, `D` discount levels, `Q` units and
 `K` ≈ peak hourly demand (the Poisson tail beyond `λ + 12√λ` is dropped). A full
@@ -224,7 +277,10 @@ everyone — and `enter_room` was never awaited, so rooms did not work at all.)
 | Engine | Method | Inputs today | Complexity |
 | --- | --- | --- | --- |
 | Markdown rule | Sigmoid of recorded freshness → discount | `product_batches` | O(1) per batch |
-| Markdown plan | Finite-horizon DP over (hour, stock), Poisson demand, shared by API and simulator | `product_batches`, `SOLD` movements in `stock_ledger`, elasticity prior | O(H · D · K · Q) per batch (§6) |
+| Demand estimate | Censored-Poisson MLE (vectorised bisection), hour-of-day exposure, empirical-Bayes pooling | `stock_ledger` movements of the last 14 days, all stores of the organization | O(movements) per (store, product) |
+| Markdown plan | Finite-horizon DP over (hour, stock), Poisson demand, shared by API and simulator | `product_batches`, the demand estimate, elasticity prior | O(H · D · K · Q) per batch (§6) |
+| Exploration | ε-mixture over the guarded discount grid, deterministic per recommendation (hash) | the policy's discount, current discount | O(grid) |
+| Off-policy evaluation | DM, IPS, SNIPS, DR with normal intervals; reward model = the plan's expected net of holding each discount (closed form `E[min(D, Q)]`) | completed `markdown_decisions` with propensity | O(decisions) |
 | Forecast (offline) | LightGBM, Tweedie loss, features lagged ≥ 7 days | FreshRetailNet-50K | training on 50,000 series |
 
 ## 9. Evaluation
@@ -242,7 +298,29 @@ unit tests tamper with the holdout to prove that. A global LightGBM model
 baselines (7-day moving average), an 8.6 % relative reduction. Because sales are
 censored by stockouts, metrics are also reported on fully in-stock days only
 (30.0 % vs 32.5 %). The model is worse than the baseline in four of 28
-categories, and the report lists them.
+categories, and the report lists them. A rolling-origin backtest
+([report](evaluation/demand_forecast_rolling.md)) refits at five weekly origins
+inside the training period: pooled WAPE 33.2 % against 36.2 % for the 7-day
+moving average, an 8.4 % reduction (paired bootstrap 95 % CI 8.2–8.6 %), and
+the model wins all five folds.
+
+**Demand estimate used by pricing** ([report](evaluation/demand_estimate.md),
+`backend/ml/demand_eval.py`). The plan's hourly demand input
+(`backend/services/demand.py`) is replayed on FreshRetailNet's hourly sales and
+stock-out flags: 50,000 series, eight weekly origins, a 14-day history and a
+72-hour target scored only on fully in-stock hours. Against the rate it
+replaced (units sold ÷ hours elapsed), the censored-Poisson estimate with an
+hour-of-day profile and empirical-Bayes pooling cuts mean Poisson deviance by
+21.9 % (95 % CI 21.7–22.1 %) and hourly WAPE by 11.2 % (11.0–11.5 %). The
+ablation shows where the gain comes from: the censoring correction alone barely
+moves deviance on in-stock hours (1.231 → 1.223), the hour-of-day profile does
+most of the work (0.963), and
+pooling matters at cold start (−5.6 % deviance with two days of history). Two
+controlled experiments isolate censoring. Capping real demand paths so that
+evenings sell out (+37.5 % stock-out hours) moves the old estimate to 0.64× of
+its uncapped value and the shipped one to 0.92×, and the shipped estimator's
+deviance does not get worse under the cap (0.968 → 0.960) while the old one's
+does (1.238 → 1.377).
 
 **Price response.** A within-series fixed-effects log-log regression on the same
 data gives an own-discount elasticity of 1.54 (95 % cluster-bootstrap interval
@@ -262,12 +340,39 @@ in 14 cells, because it discounts by age alone and ignores stock and demand.
 The fixed-prior DP loses a median 1.4 %. `GET /api/v1/decision-loop/policy-simulation`
 serves the same simulator, labelled as simulation.
 
-**Load** ([report](evaluation/load_test.md), `loadtest/run_load.py`). A
-closed-loop client against a local uvicorn server and a throwaway SQLite file.
-Two defects it found are fixed: a shared SQLite connection that failed most
-concurrent writes, and a rate limiter that answered 500 instead of 429. For
-PostgreSQL capacity, `loadtest/ingestion.k6.js` runs an open-model test with
-pass/fail thresholds against a staging deployment.
+**Off-policy evaluation** ([report](evaluation/off_policy_evaluation.md),
+`backend/ml/ope_sim.py`). Before a store switches policy, the question is what
+the new policy would have earned on the decisions already logged. With a known
+ground truth (1,500 simulated batches, true elasticity drawn from 0.8–2.5, a
+reward model that wrongly assumes 1.5 and sees the demand rate with noise), the
+logging policy is the sigmoid rule plus guarded ε-exploration, and the target
+is the DP plan. Over 300 replications per cell, the direct method stays biased
+by about +1.7 points and its interval coverage falls to 0 % as logs grow; IPS is
+unbiased but noisy; doubly robust stays within about ±1 point of the truth with
+RMSE 3.1 points at ε = 0.2 and 1,000 decisions (1.8 at ε = 0.3 and 2,000) and
+87–98 % coverage. Exploring raised the logged reward here (+1.6 points at
+ε = 0.2) only because the default rule is weak. The live endpoint
+`GET /api/v1/decision-loop/policy-evaluation` applies the same estimators to a
+workspace's recorded outcomes and says "not enough data" below 30 logged
+decisions.
+
+**Load and duplicate retries** ([report](evaluation/load_test.md),
+`loadtest/run_load.py`). Four local API workers against a temporary Neon
+Postgres branch 245 ms away, closed-loop clients at 1, 16 and 64, then 20
+rounds of 16 identical concurrent requests on each write path with rows
+counted in SQL afterwards. Every order event, stock snapshot and markdown apply
+produced exactly one row (and one outbox event per apply), with no 5xx. Server
+time divided by the measured round-trip time gives about 10 sequential round
+trips for a new order, 8 for a duplicate and 9–15 for a queue read, so from that
+distance latency is the network, not the handler; the deployment sits in the
+database's region. At 64 clients 11 of 427 new-order requests (2.6 %) exceeded
+the client's 60 s timeout; the pool (4 × 30 connections) does not explain it,
+and the cause is not yet diagnosed. The Postgres runs found three defects that
+SQLite hid, all fixed: timezone-aware timestamps rejected by asyncpg (every
+order insert failed), concurrent first snapshots answered 500, and a post-commit
+refresh that cost three round trips per order. The script refuses a busy port
+and stops the whole uvicorn process tree, after an orphaned server from one run
+answered the next with a different signing key.
 
 **Not yet evaluated.** Real waste reduction or profit uplift. That needs
 operator outcomes recorded through the decision loop, ideally with some stores
@@ -280,16 +385,16 @@ rendered on the Evidence screen.
 
 | Gap | Risk | Planned fix |
 | --- | --- | --- |
-| One platform-wide webhook secret; org header not covered by the signature | a secret holder can target any org | per-tenant secrets, signed org and timestamp, replay window |
-| Idempotency middleware lock is `get` then `set` (atomic within one process, not across instances sharing Redis) | concurrent duplicates on two instances can both run | atomic `SET NX` in the cache layer |
+| The deployment runs one worker without Redis, so the idempotency lock lives in that process | fine at one worker; with more workers or instances a duplicate reaching another process would run the handler (the database constraints still reject the second write with 409) | add a managed Redis before scaling out (the code needs only `REDIS_URL`) |
 | Socket.IO identity is checked at connect only; a revoked or expired token keeps its connection until it drops | events reach a signed-out user for the life of the socket | periodic re-validation or disconnect on logout/revocation |
 | Core `UPDATE` statements and raw SQL bypass the batch version check (none touch `product_batches` today) | a future bulk job could interleave with an operator edit | keep batch writes on the ORM or add `version_id` to the `WHERE` |
 | The outbox worker holds its row locks while it sends (5 s timeout per event, 50 events per pass) | a slow receiver delays other events in that pass | claim-then-release with a lease column if receivers are slow |
 | Four `BaseHTTPMiddleware` layers and a second token decode on every request | about 15 ms of plumbing per request even for an idempotent duplicate | rewrite tenant, rate-limit, latency and idempotency middleware as plain ASGI; decode the token once per request |
-| Forecast evaluated from one origin (one holdout week) | the 8.6 % improvement may not hold in other weeks | rolling-origin backtest over several weeks with a paired bootstrap interval |
 | Elasticity is estimated from observational discounts | the simulator prior may be biased (discounts follow slow sales) | randomised price tests or an instrument; per-category estimates |
 | Stores default to the age-only sigmoid rule; the plan is opt-in per store | the simulation says the rule over-discounts | compare recorded outcomes per policy (`markdown_decisions.policy`), then change the default |
-| The plan's demand is recorded sales, which are censored by stockouts | demand is understated for products that sell out | flag stockout hours and treat them as "at least this much" |
+| The hour-of-day profile comes from FreshRetailNet (Chinese fresh retail) | Indian quick-commerce peaks (late evening) are underweighted | estimate the profile per store from its own sales once it has a few weeks |
+| Exploration is on only in the sandbox, so live policy evaluation has simulated decisions only | the estimator is validated in simulation, not on real outcomes | switch on ε = 0.1–0.2 for a pilot store; the simulator says ~1,000 decisions give ±3 points |
+| Each applied markdown is one bandit round (one discount held to the outcome) | a policy that would re-price within the batch's life is evaluated by its first price only | log every re-price as its own round if multi-step markdowns are added |
 | One elasticity (1.5) and one freshness penalty for every product | wrong discounts for very elastic or inelastic categories | per-category estimates from recorded markdown outcomes |
 | Markdowns are per batch, but quick-commerce listings price a SKU | a store with two batches of one SKU cannot show two prices | price at the SKU level and plan over the SKU's combined stock |
 | The plan assumes prices may rise again later; the API only ever lowers them | a later hour's plan may want a higher price it cannot set | add the current discount to the DP state (×9 states) if this shows up in outcomes |
