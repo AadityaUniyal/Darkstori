@@ -13,6 +13,7 @@ Create Date: 2026-10-24
 
 from alembic import op
 
+import backend.database.models.legacy  # noqa: F401  (registers the tables 011 drops)
 from backend.database.models.models import Base
 
 
