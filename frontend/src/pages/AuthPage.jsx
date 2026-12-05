@@ -229,10 +229,10 @@ export default function AuthPage() {
               </motion.div>
             ) : mode === 'demo' ? (
               <motion.div key="demo" {...fade}>
-                <p className="eyebrow">Local sandbox</p>
+                <p className="eyebrow">Shared sandbox</p>
                 <h1 className="mt-2 font-sign text-6xl font-black uppercase leading-[0.88]">Try it on sample stores</h1>
                 <p className="mt-4 text-[15px] leading-relaxed text-muted-foreground">
-                  Signs you in as a store manager on two generated Bangalore stores in this machine’s database. Off in production builds.
+                  Signs you in as the store manager of two sample Bangalore stores. Everyone shares this workspace, and it resets itself when its batches run out or turn a day old.
                 </p>
                 {errors.submit && <ErrorBanner message={errors.submit} />}
                 <Button variant="sticker" size="lg" className="mt-8 w-full" onClick={launchSandbox} disabled={launching}>

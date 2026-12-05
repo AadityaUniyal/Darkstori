@@ -88,7 +88,7 @@ export function AuthProvider({ children }) {
             localStorage.removeItem('auth_token');
             localStorage.removeItem('refresh_token');
           }
-        } catch (e) {
+        } catch {
           localStorage.removeItem('auth_token');
           localStorage.removeItem('refresh_token');
         }

@@ -8,9 +8,14 @@ const LandingPage      = lazy(() => import('./pages/LandingPage'));
 const AuthPage         = lazy(() => import('./pages/AuthPage'));
 const NotFound         = lazy(() => import('./pages/NotFound'));
 
-const BenchmarksPage = lazy(() => import('./features/benchmarks/BenchmarksPage'));
-const DecisionsPage  = lazy(() => import('./features/decisions/DecisionsPage'));
-const StockPage      = lazy(() => import('./features/stock/StockPage'));
+// The three signed-in screens. Their chunks are fetched as soon as the app
+// shell mounts, so moving between them never waits on the network.
+const loadBenchmarks = () => import('./features/benchmarks/BenchmarksPage');
+const loadDecisions  = () => import('./features/decisions/DecisionsPage');
+const loadStock      = () => import('./features/stock/StockPage');
+const BenchmarksPage = lazy(loadBenchmarks);
+const DecisionsPage  = lazy(loadDecisions);
+const StockPage      = lazy(loadStock);
 
 import Navbar from './components/Navbar';
 import Sidebar from './components/Sidebar';
@@ -86,6 +91,20 @@ function AppContent() {
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const { setRole } = useRole();
+  const inApp = !isAuthPage && !isLandingPage;
+
+  useEffect(() => {
+    if (!inApp) return undefined;
+    const prefetch = () => { loadDecisions(); loadStock(); loadBenchmarks(); };
+    const idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 300));
+    const handle = idle(prefetch);
+    return () => (window.cancelIdleCallback || clearTimeout)(handle);
+  }, [inApp]);
+
+  // A new screen starts at its top, not at the previous screen's scroll depth.
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [location.pathname]);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -147,8 +166,9 @@ function AppContent() {
       <div className="app-container">
         <Sidebar />
         <main className="main-content">
+          {/* No exit animation in the app: with lazy pages, waiting for the old
+              screen to leave kept it on screen, faded, until the next one loaded. */}
           <Suspense fallback={<RangoliLoader />}>
-            <AnimatePresence mode="wait">
               <Routes location={location} key={location.pathname}>
                 <Route path="/decisions"   element={<PrivateRoute><AnimatedPage calm><DecisionsPage /></AnimatedPage></PrivateRoute>} />
                 <Route path="/stock"       element={<PrivateRoute><AnimatedPage calm><StockPage /></AnimatedPage></PrivateRoute>} />
@@ -166,7 +186,6 @@ function AppContent() {
                 <Route path="/not-found"     element={<AnimatedPage calm><NotFound /></AnimatedPage>} />
                 <Route path="*"              element={<Navigate to="/not-found" replace />} />
               </Routes>
-            </AnimatePresence>
           </Suspense>
         </main>
       </div>

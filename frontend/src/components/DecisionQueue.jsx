@@ -12,7 +12,13 @@ export const ACTIVE_POLICY_LABELS = { dp: 'Inventory-aware plan', sigmoid: 'Fres
 
 export function formatRupees(value) {
   if (value == null || !Number.isFinite(Number(value))) return '—';
-  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value || 0);
+  const amount = Number(value) || 0;
+  // Whole rupees for large figures; paise when they matter (a ₹2.25 markdown is not ₹2).
+  const paise = Math.abs(amount) < 100 && !Number.isInteger(amount);
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency', currency: 'INR',
+    minimumFractionDigits: paise ? 2 : 0, maximumFractionDigits: paise ? 2 : 0,
+  }).format(amount);
 }
 
 /** A price figure without the currency sign, for PriceTag (which prints its own ₹). */

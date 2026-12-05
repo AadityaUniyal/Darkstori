@@ -41,34 +41,28 @@ export function useSocket() {
     socketRef.current = socket;
 
     socket.on('connect', () => {
-      console.log('[Socket.IO] Connected:', socket.id);
       setConnectionStatus('connected');
     });
 
-    socket.on('disconnect', (reason) => {
-      console.log('[Socket.IO] Disconnected:', reason);
+    socket.on('disconnect', () => {
       setConnectionStatus('disconnected');
     });
 
-    socket.on('reconnect_attempt', (attempt) => {
-      console.log('[Socket.IO] Reconnecting, attempt:', attempt);
+    socket.on('reconnect_attempt', () => {
       setConnectionStatus('reconnecting');
     });
 
     socket.on('reconnect_failed', () => {
-      console.log('[Socket.IO] Reconnect failed. Operating in API polling mode.');
       setConnectionStatus('polling');
     });
 
     socket.on('reconnect', () => {
-      console.log('[Socket.IO] Reconnected');
       setConnectionStatus('connected');
       toast.success('Real-time connection restored');
     });
 
     // Handle database events
     socket.on('db_event', (data) => {
-      console.log('[Socket.IO] db_event:', data);
       const message = data.message || (data.data && data.data.message);
       
       if (data.table === 'orders_synthetic' && data.data) {

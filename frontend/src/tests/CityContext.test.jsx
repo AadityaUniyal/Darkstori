@@ -2,7 +2,6 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, act, waitFor } from '@testing-library/react';
 import React from 'react';
 import { CityProvider, useCity } from '../context/CityContext';
-import { api } from '../services/api';
 
 vi.mock('../services/api', () => ({
   api: {

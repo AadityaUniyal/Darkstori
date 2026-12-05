@@ -215,7 +215,7 @@ const logout = async () => {
   try {
     const refreshToken = localStorage.getItem('refresh_token');
     await apiClient.post('/api/v1/auth/logout', { refresh_token: refreshToken || '' });
-  } catch (e) {
+  } catch {
     // Best-effort server-side logout — continue with local cleanup
   }
   localStorage.removeItem('auth_token');
