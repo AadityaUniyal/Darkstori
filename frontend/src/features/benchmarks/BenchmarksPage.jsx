@@ -160,8 +160,8 @@ function ForecastReport({ data }) {
       </div>
 
       <Caveats items={[
-        'One forecast origin and a 7-day horizon (the dataset’s design); not a rolling-origin backtest.',
-        'Sales, not demand: stock-out days are censored. In-stock scores limit this but do not remove it.',
+        'Headline from one forecast origin and a 7-day horizon; the rolling-origin result below repeats it at five origins.',
+        'Sales, not demand: stock-out days are censored. In-stock scores limit this but do not remove it; the pricing plan uses the stockout-aware estimate in section B instead.',
         'Planned discounts and activity flags are assumed known in advance.',
         el ? `Price elasticity implied by the discount field: ${fixed(el.elasticity, 2)} (95% CI ${fixed(el.ci95_low, 2)}–${fixed(el.ci95_high, 2)}, ${int(el.observations)} observations). Discounts were not randomised, so this is an association, not a causal estimate.` : null,
       ]} />
