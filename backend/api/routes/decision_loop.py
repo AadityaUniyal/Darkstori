@@ -46,6 +46,7 @@ router = APIRouter()
 ACTION_NAME = "DECISION_LOOP_FEEDBACK"
 APPLY_ACTION_NAME = "DECISION_LOOP_APPLY"
 OUTCOME_ACTION_NAME = "DECISION_LOOP_OUTCOME"
+MARKDOWN_OUTCOME_SOURCE = "markdown_outcome"
 MAX_ACTION_WINDOW_HOURS = 24
 STORE_ROLES = ("admin", "store-gm", "store_gm", "gm")
 CONCURRENT_CHANGE = "Someone else changed this batch or decision at the same time; refresh the queue"
@@ -131,7 +132,12 @@ async def _demand_estimates(db: AsyncSession, pairs: set[tuple[int, str]]) -> di
         return {}
     now = outbox.utcnow()  # ledger times are naive UTC
     since = now - timedelta(days=markdown_policy.VELOCITY_WINDOW_DAYS)
-    is_depletion = and_(StockLedger.event_type == "SOLD", StockLedger.quantity_changed < 0)
+    is_depletion = and_(
+        StockLedger.event_type == "SOLD",
+        StockLedger.quantity_changed < 0,
+        # Markdown-window sales happen at a discount; they would overstate the full-price rate.
+        func.coalesce(StockLedger.source, "") != MARKDOWN_OUTCOME_SOURCE,
+    )
     moved_at = func.coalesce(StockLedger.occurred_at, StockLedger.created_at)
     rows = (await db.execute(
         select(
@@ -746,6 +752,10 @@ async def record_batch_outcome(
     decision.sold_revenue_inr = sold_revenue
     decision.completed_at = now
     decision.updated_at = now
+    ledger_rows = _outcome_movements(batch, store, request, now)
+    for row in ledger_rows:
+        db.add(row)
+    batch.quantity = request.remaining_units
     db.add(AuditLog(
         user_id=await _user_id_if_present(db, payload),
         action=OUTCOME_ACTION_NAME,
@@ -772,4 +782,44 @@ async def record_batch_outcome(
         "sold_revenue_inr": sold_revenue,
         "waste_units": request.wasted_units,
         "source": "operator_reported_final_disposition",
+        "stock_after": request.remaining_units,
+        "ledger": [
+            {"type": row.event_type, "quantity": row.quantity_changed, "unit_price": row.unit_price}
+            for row in ledger_rows
+        ],
     }
+
+
+def _outcome_movements(batch: ProductBatch, store: DarkStore, request: OutcomeRequest,
+                       now: datetime) -> list[StockLedger]:
+    """Ledger rows that bring the batch from its current stock to the reported remainder.
+
+    Upstream snapshots may already have recorded some of the markdown-window
+    sales, so only the units still unaccounted for are written, and write-offs
+    are attributed first. Sales are booked at the realized markdown price with
+    source ``markdown_outcome``; the demand estimate excludes them because it
+    measures the full-price sales rate.
+    """
+    current = int(batch.quantity or 0)
+    leaving = current - request.remaining_units
+
+    def row(delta: int, event_type: str, unit_price: float | None, reason: str) -> StockLedger:
+        return StockLedger(
+            organization_id=store.organization_id, store_id=store.id, batch_id=batch.id,
+            sku_name=batch.product_name, quantity_changed=delta, event_type=event_type,
+            unit_price=unit_price, source=MARKDOWN_OUTCOME_SOURCE, occurred_at=now, reason=reason,
+        )
+
+    if leaving < 0:  # more on the shelf than the system knew: a count correction
+        return [row(-leaving, "ADJUSTED", batch.current_price, "OUTCOME_COUNT_CORRECTION")]
+    rows = []
+    written_off = min(request.wasted_units, leaving)
+    sold = min(request.sold_units, leaving - written_off)
+    if written_off:
+        rows.append(row(-written_off, "WRITTEN_OFF", batch.current_price, "MARKDOWN_OUTCOME_WASTE"))
+    if sold:
+        rows.append(row(-sold, "SOLD", request.realized_avg_price, "MARKDOWN_OUTCOME_SALE"))
+    unexplained = leaving - written_off - sold
+    if unexplained:
+        rows.append(row(-unexplained, "ADJUSTED", batch.current_price, "OUTCOME_COUNT_CORRECTION"))
+    return rows

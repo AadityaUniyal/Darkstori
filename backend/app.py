@@ -1,7 +1,7 @@
 """DarkStori API application entry point."""
 
 import os
-from backend.api.routes import auth, decision_loop, evidence, ingestion, stock, stores
+from backend.api.routes import auth, catalog_sandbox, decision_loop, evidence, ingestion, stock, stores
 import asyncio
 import socketio
 from contextlib import asynccontextmanager
@@ -342,6 +342,9 @@ app.include_router(ingestion.router, prefix="/api/v1/ingestion", tags=["Operatio
 app.include_router(decision_loop.router, prefix="/api/v1/decision-loop", tags=["Markdown Decision Loop"])
 app.include_router(evidence.router, prefix="/api/v1/evidence", tags=["Evaluation Evidence"])
 app.include_router(stock.router, prefix="/api/v1/stock", tags=["Stock Ledger"])
+if settings.PUBLIC_SANDBOX:
+    # Stand-in storefront catalog so outbox deliveries complete in the public demo.
+    app.include_router(catalog_sandbox.router, prefix="/api/v1/sandbox-catalog", tags=["Sandbox Catalog"])
 
 
 # Rate limiting middleware — applies to all /api routes

@@ -312,7 +312,7 @@ const DecisionCard = forwardRef(function DecisionCard({ item, busy, applyPending
           )}
           {item.catalog_sync && (
             <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-muted-foreground">
-              Catalog update: {item.catalog_sync.status}{item.catalog_sync.status === 'dead' ? ' (needs retry)' : ''}
+              Storefront price: {CATALOG_STATUS[item.catalog_sync.status] || item.catalog_sync.status}
             </span>
           )}
         </div>
@@ -408,6 +408,12 @@ export function PolicySimulation() {
 
 const PAGE = 6;
 
+const CATALOG_STATUS = {
+  pending: 'queued',
+  delivered: 'delivered',
+  dead: 'failed, needs retry',
+};
+
 export default function DecisionQueue({ city }) {
   const queryClient = useQueryClient();
   const [visible, setVisible] = useState(PAGE);
@@ -423,6 +429,8 @@ export default function DecisionQueue({ city }) {
   const refreshQueue = () => {
     queryClient.invalidateQueries({ queryKey });
     queryClient.invalidateQueries({ queryKey: ['decision-impact'] });
+    // Applying and recording outcomes change stock and the ledger.
+    queryClient.invalidateQueries({ queryKey: ['stock'] });
   };
 
   const errorText = (error, fallback) => error?.response?.data?.error || error?.response?.data?.detail || fallback;
@@ -436,6 +444,8 @@ export default function DecisionQueue({ city }) {
       const syncNote = result?.catalog_sync?.status === 'pending' ? ' · catalog update queued' : '';
       toast.success(`Markdown applied · ${formatRupees(result.before.current_price)} → ${formatRupees(result.after.current_price)}${syncNote}`);
       refreshQueue();
+      // The outbox worker delivers within seconds; pick up the new catalog status.
+      if (result?.catalog_sync?.status === 'pending') setTimeout(() => queryClient.invalidateQueries({ queryKey }), 8000);
     },
     onError: (error) => {
       toast.error(errorText(error, 'Could not apply this markdown. Refresh the queue and try again.'));
@@ -451,7 +461,11 @@ export default function DecisionQueue({ city }) {
 
   const outcomeMutation = useMutation({
     mutationFn: ({ recommendationId, ...outcome }) => api.recordDecisionOutcome(recommendationId, outcome),
-    onSuccess: (result) => { toast.success(`Outcome recorded · ${formatRupees(result.sold_revenue_inr)} reported revenue`); refreshQueue(); },
+    onSuccess: (result) => {
+      const stockNote = Number.isFinite(result?.stock_after) ? ` · stock now ${result.stock_after}` : '';
+      toast.success(`Outcome recorded · ${formatRupees(result.sold_revenue_inr)} reported revenue${stockNote}`);
+      refreshQueue();
+    },
     onError: (error) => toast.error(errorText(error, 'Could not record the batch outcome.')),
   });
 

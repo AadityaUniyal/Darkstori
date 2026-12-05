@@ -26,6 +26,10 @@ services:
         sync: false
       - key: PUBLIC_SANDBOX
         value: "true"
+      - key: CATALOG_WEBHOOK_URL    # sandbox: the API's own signed catalog receiver
+        value: https://darkstori-api.onrender.com/api/v1/sandbox-catalog/receive
+      - key: CATALOG_WEBHOOK_SECRET
+        generateValue: true
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
         value: "720"
       - key: WEB_CONCURRENCY
