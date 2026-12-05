@@ -17,7 +17,7 @@ from backend.api.routes import catalog_sandbox, decision_loop
 from backend.core.config import settings
 from backend.core.tenant import clear_current_tenant_id
 from backend.database.connection import AsyncSessionLocal
-from backend.database.models.models import DarkStore, ProductBatch, StockLedger
+from backend.database.models.models import DarkStore, MarkdownDecision, ProductBatch, StockLedger
 from backend.pipelines.seed_decision_sandbox import seed
 from backend.tests.unit.test_decision_loop_outbox_realtime import _bearer, _client, _queue_item, _seed
 
@@ -93,6 +93,24 @@ async def test_sandbox_reseeds_when_no_batch_is_left_to_act_on():
                    ProductBatch.quantity > 0,
                    ProductBatch.expiry_time > datetime.utcnow() + timedelta(hours=1)).limit(1))
     assert runway is not None
+
+
+async def test_sandbox_reseeds_when_earlier_visitors_used_up_its_batches():
+    await seed()
+    clear_current_tenant_id()
+    async with AsyncSessionLocal() as db:
+        batches = (await db.execute(
+            select(ProductBatch.id, ProductBatch.store_id).join(DarkStore, ProductBatch.store_id == DarkStore.id)
+            .where(DarkStore.organization_id.is_(None), DarkStore.source == "sandbox_seed"))).all()
+        for batch_id, store_id in batches[:-2]:  # leave two untouched: below the minimum
+            db.add(MarkdownDecision(store_id=store_id, batch_id=batch_id,
+                                    recommendation_key=f"batch-{batch_id}-x", state="completed"))
+        await db.commit()
+        await auth_routes._refresh_public_sandbox(db)
+    async with AsyncSessionLocal() as db:
+        remaining = await db.scalar(select(MarkdownDecision.id).where(
+            MarkdownDecision.batch_id.in_([b for b, _ in batches])).limit(1))
+    assert remaining is None  # the reseed replaced the used-up batches and their decisions
 
 
 # ── Sandbox catalog receiver ─────────────────────────────────────────────────

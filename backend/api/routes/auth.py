@@ -256,12 +256,14 @@ async def login(credentials: UserLogin, request: Request, db: AsyncSession = Dep
 PUBLIC_SANDBOX_EMAIL = "sandbox" + DEMO_EMAIL_DOMAIN
 SANDBOX_MAX_AGE = timedelta(hours=20)
 SANDBOX_MIN_RUNWAY = timedelta(hours=1)
+# A visitor should find a few batches no one has acted on yet.
+SANDBOX_MIN_OPEN_BATCHES = 3
 
 
 async def _refresh_public_sandbox(db: AsyncSession) -> None:
-    """Rebuild the shared sandbox stores when their batches are about a day old."""
+    """Rebuild the shared sandbox stores when they are a day old or nearly used up."""
     from sqlalchemy import func
-    from backend.database.models.models import DarkStore, ProductBatch
+    from backend.database.models.models import DarkStore, MarkdownDecision, ProductBatch
     from backend.pipelines.seed_decision_sandbox import seed as seed_sandbox
 
     newest = await db.scalar(
@@ -270,18 +272,24 @@ async def _refresh_public_sandbox(db: AsyncSession) -> None:
         .where(DarkStore.organization_id.is_(None), DarkStore.source == "sandbox_seed")
     )
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    # Visitors should always land on a queue with work in it: reseed once every
-    # sample batch is sold out or within the last hour of its life.
+    # Visitors share one workspace, so earlier visitors use up its work and
+    # time runs every batch towards expiry. Reseed when fewer than a handful of
+    # batches still have an hour of life and no decision on them.
+    touched = select(MarkdownDecision.batch_id).where(
+        MarkdownDecision.state.in_(("applied", "completed", "dismissed")),
+        MarkdownDecision.batch_id.is_not(None),  # a NULL would make NOT IN match nothing
+    )
     actionable = await db.scalar(
         select(func.count(ProductBatch.id))
         .join(DarkStore, ProductBatch.store_id == DarkStore.id)
         .where(
             DarkStore.organization_id.is_(None), DarkStore.source == "sandbox_seed",
             ProductBatch.quantity > 0, ProductBatch.expiry_time > now + SANDBOX_MIN_RUNWAY,
+            ProductBatch.id.not_in(touched),
         )
     )
     # Seeded batches "arrived" 24 h before the seed ran.
-    if newest is not None and actionable and now - (newest + timedelta(hours=24)) < SANDBOX_MAX_AGE:
+    if newest is not None and actionable >= SANDBOX_MIN_OPEN_BATCHES and now - (newest + timedelta(hours=24)) < SANDBOX_MAX_AGE:
         return
     try:
         logger.info("Public sandbox is stale or empty; reseeding: %s", await seed_sandbox())
