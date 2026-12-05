@@ -37,11 +37,8 @@ const generateSecureSecret = () => {
 
 export default function StorefrontSettingsModal({ isOpen, onClose }) {
   const [platform, setPlatform] = useState('shopify');
-  const [webhookUrl, setWebhookUrl] = useState('https://storefront.mybrand.in/api/webhooks/darkstor');
+  const [webhookUrl, setWebhookUrl] = useState('https://storefront.example.com/webhooks/darkstori');
   const [hmacSecret, setHmacSecret] = useState(() => generateSecureSecret());
-  const [gstin, setGstin] = useState('29AAACG1234F1Z5');
-  const [fssai, setFssai] = useState('11224333000492');
-  const [geofenceKm, setGeofenceKm] = useState('2.8');
   const [copiedKey, setCopiedKey] = useState(false);
   const [copiedInbound, setCopiedInbound] = useState(false);
   const [isPinging, setIsPinging] = useState(false);
@@ -62,9 +59,6 @@ export default function StorefrontSettingsModal({ isOpen, onClose }) {
         const parsed = JSON.parse(saved);
         if (parsed.platform) setPlatform(parsed.platform);
         if (parsed.webhookUrl) setWebhookUrl(parsed.webhookUrl);
-        if (parsed.gstin) setGstin(parsed.gstin);
-        if (parsed.fssai) setFssai(parsed.fssai);
-        if (parsed.geofenceKm) setGeofenceKm(parsed.geofenceKm);
         if (parsed.events) setEvents(parsed.events);
       }
     } catch {
@@ -140,9 +134,6 @@ export default function StorefrontSettingsModal({ isOpen, onClose }) {
     const config = {
       platform,
       webhookUrl,
-      gstin,
-      fssai,
-      geofenceKm,
       events,
       updatedAt: new Date().toISOString()
     };
@@ -220,7 +211,7 @@ export default function StorefrontSettingsModal({ isOpen, onClose }) {
                 </Button>
               </div>
               <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-                Point your Shopify, Unicommerce or Increff order webhooks here. Accepts <code className="font-mono text-foreground">X-Darkstor-Signature</code> or <code className="font-mono text-foreground">X-Shopify-Hmac-SHA256</code>.
+                Point your Shopify, Unicommerce or Increff order webhooks here. Accepts <code className="font-mono text-foreground">X-Darkstori-Signature</code> or <code className="font-mono text-foreground">X-Shopify-Hmac-SHA256</code>.
               </p>
             </div>
 
@@ -230,7 +221,7 @@ export default function StorefrontSettingsModal({ isOpen, onClose }) {
                 type="url"
                 value={webhookUrl}
                 onChange={(e) => setWebhookUrl(e.target.value)}
-                placeholder="https://api.yourstore.com/webhooks/darkstor"
+                placeholder="https://storefront.example.com/webhooks/darkstori"
                 className={`${inputClass} mt-1.5`}
               />
             </label>
@@ -286,23 +277,6 @@ export default function StorefrontSettingsModal({ isOpen, onClose }) {
             </div>
           </section>
 
-          <section className="border-t border-foreground/15 pt-5">
-            <p className={labelClass}>Statutory registration</p>
-            <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <label className="block">
-                <span className="text-[11px] text-muted-foreground">State GSTIN</span>
-                <input type="text" value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} className={`${inputClass} mt-1`} />
-              </label>
-              <label className="block">
-                <span className="text-[11px] text-muted-foreground">FSSAI storage licence</span>
-                <input type="text" value={fssai} onChange={(e) => setFssai(e.target.value)} className={`${inputClass} mt-1`} />
-              </label>
-              <label className="block">
-                <span className="text-[11px] text-muted-foreground">Max geofence radius (km)</span>
-                <input type="number" step="0.1" value={geofenceKm} onChange={(e) => setGeofenceKm(e.target.value)} className={`${inputClass} mt-1`} />
-              </label>
-            </div>
-          </section>
 
           <section className="border border-dashed border-foreground/35 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -322,7 +296,7 @@ export default function StorefrontSettingsModal({ isOpen, onClose }) {
                 </div>
                 <div className="truncate text-[10.5px] text-muted-foreground">Target: {testResult.target_url}</div>
                 {testResult.hmac_signature && (
-                  <div className="truncate text-[10.5px] text-muted-foreground">X-Darkstor-Signature: {testResult.hmac_signature.slice(0, 32)}…</div>
+                  <div className="truncate text-[10.5px] text-muted-foreground">X-Darkstori-Signature: {testResult.hmac_signature.slice(0, 32)}…</div>
                 )}
                 <div className="pt-1 text-[10.5px] text-foreground">{testResult.detail}</div>
               </div>

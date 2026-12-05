@@ -27,10 +27,8 @@ import CommandPalette from './components/CommandPalette';
 import KeyboardShortcutsModal from './components/KeyboardShortcutsModal';
 import ProductTourModal from './components/ProductTourModal';
 import ServerWakeNotice from './components/ServerWakeNotice';
-import { useRole } from './context/RoleContext';
 import { AuthProvider } from './context/AuthContext';
 import { CityProvider } from './context/CityContext';
-import { RoleProvider } from './context/RoleContext';
 import { ThemeProvider } from './components/theme-provider';
 import { Toaster } from 'sonner';
 
@@ -90,7 +88,6 @@ function AppContent() {
   const isLandingPage = location.pathname === '/' || location.pathname === '/welcome';
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const { setRole } = useRole();
   const inApp = !isAuthPage && !isLandingPage;
 
   useEffect(() => {
@@ -128,7 +125,7 @@ function AppContent() {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('darkstori:open-command-palette', handleCustomOpen);
     };
-  }, [setRole]);
+  }, []);
 
   if (isLandingPage) {
     return (
@@ -180,12 +177,6 @@ function AppContent() {
                 <Route path="/evidence"    element={<Navigate to="/benchmarks" replace />} />
                 <Route path="/inventory"   element={<Navigate to="/stock" replace />} />
 
-                {/* Seamless Legacy Workspaces & Aliases */}
-                <Route path="/dashboard"     element={<Navigate to="/decisions" replace />} />
-                {/* Pages for features that were cut send people to tonight's queue. */}
-                {['/directory','/noc','/holodeck','/cockpit','/network','/vision','/vision-pack','/resilience','/simulator','/neighborhoods','/analytics','/forecast','/recommendations','/floor','/terminal','/dispatch','/expansion','/competitor','/economics','/playbooks'].map((path) => (
-                  <Route key={path} path={path} element={<Navigate to="/decisions" replace />} />
-                ))}
 
                 <Route path="/not-found"     element={<AnimatedPage calm><NotFound /></AnimatedPage>} />
                 <Route path="*"              element={<Navigate to="/not-found" replace />} />
@@ -203,15 +194,13 @@ function App() {
       <QueryClientProvider client={queryClient}>
         <ErrorBoundary>
           <CityProvider>
-            <RoleProvider>
-              <AuthProvider>
-                <LiveSocketListener />
-                <Toaster position="top-right" richColors />
-                <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-                  <AppContent />
-                </Router>
-              </AuthProvider>
-            </RoleProvider>
+            <AuthProvider>
+              <LiveSocketListener />
+              <Toaster position="top-right" richColors />
+              <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                <AppContent />
+              </Router>
+            </AuthProvider>
           </CityProvider>
         </ErrorBoundary>
       </QueryClientProvider>

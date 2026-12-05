@@ -4,7 +4,6 @@ import { useMutation } from '@tanstack/react-query';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { AlertCircle, ArrowLeft, ArrowRight, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useRole } from '../context/RoleContext';
 import { Wordmark } from '../components/brand/Logo';
 import { Button, Pill, PriceTag } from '../components/ui/page';
 import ServerWakeNotice from '../components/ServerWakeNotice';
@@ -91,8 +90,6 @@ export default function AuthPage() {
   const location = useLocation();
   const reduce = useReducedMotion();
   const { login, register, demoLogin } = useAuth();
-  const { setRole: setGlobalRole } = useRole();
-
   const sandboxEnabled = import.meta.env.VITE_ENABLE_SANDBOX === 'true';
   const params = new URLSearchParams(location.search);
   const requestedMode = params.get('mode');
@@ -127,7 +124,6 @@ export default function AuthPage() {
         role: payload.role,
       })),
     onSuccess: () => {
-      setGlobalRole(role);
       if (mode === 'register') setCreated({ fullName, organization });
       else navigate(HOME, { replace: true });
     },
@@ -165,7 +161,6 @@ export default function AuthPage() {
     setLaunching(true);
     setErrors({});
     try {
-      setGlobalRole('store-gm');
       await demoLogin({ id: 'store-gm', role: 'store-gm', title: 'Store manager', city: '' });
       navigate(HOME, { replace: true });
     } catch (e) {

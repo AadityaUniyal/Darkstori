@@ -17,11 +17,4 @@ export const useSocketStore = create((set, get) => ({
   markRead: (id) => set((state) => ({ notifications: state.notifications.map(n => n.id === id ? { ...n, read: true } : n) })),
   clearNotifications: () => set({ notifications: [] }),
   get unreadCount() { return get().notifications.filter(n => !n.read).length; },
-
-  // Live orders from WebSocket
-  liveOrders: [],
-  addLiveOrder: (order) => set((state) => ({
-    liveOrders: [order, ...state.liveOrders].slice(0, 100)
-  })),
-  clearLiveOrders: () => set({ liveOrders: [] }),
 }));

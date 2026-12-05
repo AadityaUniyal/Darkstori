@@ -1,13 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
 import { useSocketStore } from '../stores/socketStore';
-import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 export function useSocket() {
   const socketRef = useRef(null);
-  const queryClient = useQueryClient();
-  const { setConnectionStatus, addNotification, addLiveOrder } = useSocketStore();
+  const { setConnectionStatus, addNotification } = useSocketStore();
 
   useEffect(() => {
     // Only connect where a realtime server is known to exist (local dev or an
@@ -61,31 +59,13 @@ export function useSocket() {
       toast.success('Real-time connection restored');
     });
 
-    // Handle database events
+    // Row changes the server pushes for this workspace (see backend/database/realtime_listener.py)
     socket.on('db_event', (data) => {
       const message = data.message || (data.data && data.data.message);
-      
-      if (data.table === 'orders_synthetic' && data.data) {
-        // Simulated orders (development only): record quietly, no toast storm.
-        const orderMsg = data.data.message || `Simulated order ${data.data.order_number || ''}`.trim();
-        addNotification({ type: 'info', message: orderMsg });
-        addLiveOrder(data.data);
-        queryClient.invalidateQueries({ queryKey: ['dashboard-metrics'] });
-        queryClient.invalidateQueries({ queryKey: ['active-cohorts'] });
-      } else if (message) {
+      if (message) {
         toast(message);
         addNotification({ type: data.type || 'info', message });
       }
-    });
-
-    socket.on('sla_breach_warning', (data) => {
-      toast.warning(data.message);
-      addNotification({ type: 'warning', message: data.message });
-    });
-
-    socket.on('competitor_alert', (data) => {
-      toast.error(data.message);
-      addNotification({ type: 'danger', message: data.message });
     });
 
     // Heartbeat
@@ -97,7 +77,7 @@ export function useSocket() {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [queryClient, setConnectionStatus, addNotification, addLiveOrder]);
+  }, [setConnectionStatus, addNotification]);
 
   return socketRef;
 }
