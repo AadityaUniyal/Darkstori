@@ -33,12 +33,6 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
-            if (id.includes('/maplibre-gl/')) return 'maplibre';
-            if (id.includes('/@deck.gl/')) return 'deck-gl';
-            if (id.includes('/@luma.gl/')) return 'luma-gl';
-            if (id.includes('/@loaders.gl/')) return 'loaders-gl';
-            if (id.includes('/react-map-gl/')) return 'react-map-gl';
-            if (id.includes('recharts')) return 'charts';
             if (id.includes('framer-motion')) return 'motion';
             if (id.includes('lucide-react')) return 'icons';
             if (id.includes('@tanstack/react-query')) return 'query';
