@@ -1,134 +1,157 @@
+<div align="center">
+
 # Darkstori
 
-**Markdown pricing for quick-commerce dark stores.** Every night a dark store holds perishable stock
-that expires at midnight. Darkstori tells the store manager which batches to mark down, to what
-price and why, sends the applied price to the storefront exactly once, and records what sold so the
-next price is better.
+### Markdown pricing for quick-commerce dark stores
 
-**Live:** [darkstori.vercel.app](https://darkstori.vercel.app). Press *Try the sandbox* for a shared
-sample workspace that rebuilds itself when its batches run out or turn a day old. The API is on a
-free instance that sleeps when idle, so the first request after a quiet spell can take about a
-minute; the app says so while it wakes.
+**Which near-expiry batches should be discounted tonight, by how much, and did it work?**
 
-> **Honesty note.** No real store runs Darkstori yet. Forecast and demand accuracy are measured on a
-> public dataset; the policy comparison and off-policy evaluation are simulations with known ground
-> truth; the load test runs local API workers against a temporary Neon Postgres branch. Every figure
-> in the app and in this file says which of these it is, and links to the script that produced it.
+[![CI](https://github.com/AadityaUniyal/Darkstori/actions/workflows/ci.yml/badge.svg)](https://github.com/AadityaUniyal/Darkstori/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-async-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
+![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
+
+**[Live demo → darkstori.vercel.app](https://darkstori.vercel.app)** · press *Try the sandbox*
+
+</div>
 
 ---
+
+Every night a dark store holds perishable stock that expires at midnight. Whatever is unsold is thrown
+away. Today the discount is a rule of thumb applied by a tired shift manager, with no record of whether
+it worked.
+
+**Darkstori closes that loop.** It estimates real demand from the stock ledger, even when shelves sell
+out. It plans the best discount for every batch with a dynamic program, and the manager approves it in
+one tap. The new price reaches the storefront exactly once, and the recorded outcome makes the next
+decision better.
+
+```
+ ingest stock & orders ─► estimate demand ─► plan the discount ─► manager approves
+          ▲              (stockout-aware)     (DP over stock      │
+          │                                    × hours left)      ▼
+   record what sold ◄──── storefront gets the price exactly once (transactional outbox)
+          │
+          └──► value other pricing policies from the logs (off-policy evaluation)
+```
+
+## Highlights
+
+- 📉 **Demand that accounts for sold-out hours.** Once a shelf is empty, sales stop, so raw sales
+  understate demand for the best sellers. A censored-Poisson estimate with empirical-Bayes pooling
+  across stores cuts Poisson deviance by **21.9 %** on 50,000 real series.
+- 🧮 **Pricing as a decision problem, not a rule.** A finite-horizon dynamic program over
+  *(units left × hours to expiry)* chooses each discount. In simulation it loses a median **1.4 %** of
+  batch value against the optimum. The age-only rule it replaces loses **16.8 %**.
+- 🎲 **Learns from its own decisions safely.** Opt-in guarded exploration logs the probability of each
+  price it suggests. That lets doubly-robust off-policy evaluation value a new policy *before* it goes
+  live.
+- 🔁 **Correct under retries and concurrency.** 960 identical concurrent requests on three write paths
+  produced **exactly one row per key** on real Postgres. The guarantees come from idempotency keys,
+  database receipts, a transactional outbox, optimistic locking and an explicit state machine.
+- 🔐 **Multi-tenant by construction.** Tenant filters are applied in the data layer, so a query that
+  forgets its `WHERE` clause still cannot cross tenants. Each tenant's webhooks are HMAC-signed, and
+  tests replay real cross-tenant exploits.
+- 📊 **Every number is reproducible.** Each figure below comes from a committed script that writes its
+  own report. The reports are served by the API and shown on the app's **Evidence** screen.
 
 ## Results at a glance
 
 | Question | Result | Kind | Report |
 | --- | --- | --- | --- |
-| Does the forecaster beat simple baselines? | WAPE **33.0 % vs 36.1 %** (7-day moving average), an 8.6 % reduction; over 5 rolling origins 8.4 % (95 % CI 8.2–8.6 %), winning every fold | Real data, offline | [forecast](docs/evaluation/demand_forecast.md), [rolling](docs/evaluation/demand_forecast_rolling.md) |
+| Does the forecaster beat simple baselines? | WAPE **33.0 % vs 36.1 %** (7-day moving average), an 8.6 % reduction. Over 5 rolling origins: 8.4 % (95 % CI 8.2–8.6 %), winning every fold | Real data, offline | [forecast](docs/evaluation/demand_forecast.md), [rolling](docs/evaluation/demand_forecast_rolling.md) |
 | Does the stockout-aware demand estimate beat the rate it replaced? | Poisson deviance **−21.9 %** (95 % CI 21.7–22.1 %), hourly WAPE −11.2 %, on 50,000 series × 8 origins | Real data, offline | [demand estimate](docs/evaluation/demand_estimate.md) |
-| Does it hold up when shelves sell out? | Making evenings sell out (+37.5 % stockout hours) moves the old estimate to **0.64×** of its true value and the new one to **0.92×** | Controlled experiment on real demand paths | same |
+| Does it hold up when shelves sell out? | When evenings are made to sell out (+37.5 % stockout hours), the old estimate falls to **0.64×** its true value and the new one stays at **0.92×** | Controlled experiment on real demand paths | same |
 | How far is each pricing policy from optimal? | Median regret **1.4 %** of batch value for the DP plan vs **16.8 %** for the age-only rule (20 scenarios × 2,000 paired runs) | Simulation | [policies](docs/evaluation/markdown_policy.md) |
-| Can a new policy be valued from logs before it goes live? | Doubly robust stays within about ±1 point of the truth, RMSE 3.1 points from 1,000 decisions at ε = 0.2, 87–98 % interval coverage; the direct method's coverage falls to 1 % | Simulation with known truth | [off-policy evaluation](docs/evaluation/off_policy_evaluation.md) |
+| Can a new policy be valued from logs before it goes live? | Doubly robust stays within about ±1 point of the truth: RMSE 3.1 points from 1,000 decisions at ε = 0.2, with 87–98 % interval coverage. The direct method's coverage falls to 1 % | Simulation with known truth | [off-policy evaluation](docs/evaluation/off_policy_evaluation.md) |
 | Do duplicate retries ever write twice? | 960 identical concurrent requests on three write paths: **exactly one row per key**, no 5xx | Postgres (Neon) | [load test](docs/evaluation/load_test.md) |
 
-All six reports are served unchanged by `GET /api/v1/evidence/{name}` and drawn on the app's
-**Evidence** screen.
+> **Honesty note.** No real store runs Darkstori yet. The forecast and demand figures are measured on
+> a public dataset ([FreshRetailNet-50K](docs/evaluation/README.md)). The policy comparison and the
+> off-policy evaluation are simulations with known ground truth. The load test ran local API workers
+> against a temporary Neon Postgres branch. Each report states which of these it is.
 
-## The problem
+## The app
 
-Q-commerce dark stores (Blinkit, Zepto, Swiggy Instamart style) stock perishables in small,
-fast-turning batches. What is unsold at expiry is written off. Today the markdown is a rule of thumb
-("30 % off in the last few hours") applied by a tired shift manager, with no record of whether it
-worked.
-
-A good markdown needs three things the rule of thumb ignores: **how much is left**, **how fast it
-sells at full price**, and **how much a discount actually moves it**. Discount too little and stock
-is wasted; discount by age alone and margin is given away on stock that would have sold anyway. And
-"how fast it sells" is itself hard: once the shelf is empty, sales stop, so sales understate demand
-exactly on the products that sell best.
-
-## What it does
-
-| Screen | Purpose |
+| Screen | What the store manager does there |
 | --- | --- |
-| **Tonight** | The markdown queue: near-expiry batches, a suggested price per store policy with its reasoning as a "pricing receipt", apply or dismiss in one tap, then record the outcome. Admins set each store's policy and exploration rate here, and the policy-evaluation panel values the alternative policy from logged decisions. |
-| **Stock** | Batches and stock on hand, each with its full movement ledger (received, sold, written off, adjusted). |
-| **Evidence** | How the pricing is tested: forecast and demand-estimate backtests, policy simulation, off-policy evaluation and the load test, each with its caveats. |
+| **Tonight** | Works through the markdown queue: near-expiry batches, a suggested price with a *pricing receipt* explaining it, apply or dismiss in one tap, then record what sold. Admins set each store's policy and exploration rate, and the policy-evaluation panel values the alternative policy from logged decisions. |
+| **Stock** | Sees every batch and its full movement ledger (received, sold, written off, adjusted). |
+| **Evidence** | Sees how the pricing is tested: backtests, policy simulation, off-policy evaluation and the load test, each with its caveats. |
+
+The design borrows from the shelf label itself: paper and ink, signage type, sticker yellow reserved
+for markdown prices, and day and night-shift modes.
 
 ## How the pricing works
 
-1. **Demand.** For each batch, `backend/services/demand.py` estimates the full-price hourly demand
-   rate from the stock ledger. Hours that ended sold out count as "at least this much"
-   (censored-Poisson likelihood), an hour-of-day profile spreads the day's demand over its hours, and
-   an empirical-Bayes Gamma prior worth 24 hours of evidence pulls a sparse store toward the same
-   SKU's rate at the workspace's other stores. Discounted markdown-window sales are excluded.
-2. **Policy.** Each store runs one of two policies (`backend/services/markdown_policy.py`): a
-   freshness rule (a sigmoid on recorded freshness), or an inventory-aware dynamic-programming plan
-   over remaining stock and hours to expiry with an assumed price response (elasticity 1.5; a
-   regression on the public data gives 1.54). Prices only ever go down.
-3. **Exploration (opt-in).** With probability ε ≤ 0.3, a store's suggestion is replaced by a deeper
-   discount drawn from a guarded grid (never above 70 %). The draw is a hash of the recommendation
-   id, so it is reproducible, and every applied markdown stores its propensity
-   (`backend/services/exploration.py`).
-4. **Apply.** One transaction writes the decision and an outbox event; a worker delivers the price
-   to the storefront at least once, HMAC-signed and timestamped.
-5. **Outcome and evaluation.** The manager records what sold and what was wasted; the ledger gets
-   the movements. `GET /api/v1/decision-loop/policy-evaluation` treats each applied markdown as one
-   bandit round and values the store's other policy with direct-method, IPS, self-normalised IPS and
-   doubly-robust estimators, with intervals and effective sample size (`backend/services/ope.py`).
-   Below 30 logged decisions it says "not enough data" instead of guessing.
+1. **Demand** (`backend/services/demand.py`). The full-price hourly rate is estimated from the stock
+   ledger. Hours that ended sold out count as "at least this much" (censored-Poisson likelihood). An
+   hour-of-day profile weights the exposure. A Gamma prior worth 24 hours of evidence pulls a sparse
+   store toward the same product's rate at the organization's other stores. Discounted sales are
+   excluded.
+2. **Policy** (`backend/services/markdown_policy.py`, `markdown_dp.py`). Each store runs either a
+   freshness rule or a dynamic-programming plan that maximises expected revenue minus disposal cost.
+   The plan uses an assumed price response: elasticity 1.5, close to the 1.54 that a regression on
+   the public data gives. Prices only ever go down. The other policy always runs as a shadow, so the
+   two can be compared on every batch.
+3. **Exploration** (opt-in, `backend/services/exploration.py`). With probability ε ≤ 0.3 a deeper
+   discount is drawn from a guarded grid (never above 70 %, never on a batch the policy would hold).
+   The draw is a hash of the recommendation id, so it is reproducible, and the propensity is stored
+   with every applied markdown.
+4. **Apply.** One transaction writes the price, the decision, an audit entry and an outbox event. A
+   worker delivers the price to the storefront at least once, HMAC-signed and timestamped, and the
+   storefront de-duplicates on the event id.
+5. **Outcome and evaluation** (`backend/services/ope.py`). The recorded outcome posts sold and wasted
+   units to the ledger. Each applied markdown is one bandit round, valued with direct-method, IPS,
+   self-normalised IPS and doubly-robust estimators. Below 30 logged decisions the app answers "not
+   enough data" instead of guessing.
 
-## Engineering highlights
+## Engineering
 
 **Correctness under retries and concurrency**
 
-- **Append-only stock ledger.** Upstream systems send *snapshots* ("batch X has 18 units"); the
-  ledger stores the *movement* (−6, `SOLD`) and updates the batch projection in the same
-  transaction, so on-hand stock can always be recomputed and checked
-  (`backend/services/stock_ledger.py`). A snapshot older than the last applied one is ignored, so a
-  late or replayed export cannot wind stock back.
-- **Retry-safe ingestion.** Each source event or uploaded file carries an idempotency key; its
-  receipt (payload hash and response) is stored durably in Postgres. A retry returns the original
-  response and writes nothing; the same key with a different payload is refused. A file is applied
-  in one transaction: every row lands or none does.
-- **Atomic request idempotency.** `Idempotency-Key` takes its lock with one Redis `SET NX EX`
-  (in-process fallback without Redis), stores the response with a fingerprint of the body (reuse
-  with a different body gets 422), and releases the lock with a compare-and-delete Lua script. A
-  concurrent duplicate waits, then replays or gets 409 with `Retry-After`; it never runs the handler
-  twice (`backend/core/idempotency.py`). A CI test runs two app instances against one real Redis.
-- **Transactional outbox.** The decision and its outbound price event commit together; the worker
-  delivers at least once with signed, timestamped webhooks (`backend/services/outbox.py`,
-  `catalog_webhook.py`). In the sandbox it delivers to a stand-in catalog that verifies the
-  signature, a five-minute window and the event id, so an applied price shows *delivered* seconds
-  later.
-- **Concurrency control.** Optimistic locking (`version_id`) on batches, so two managers cannot
-  silently overwrite each other; an explicit decision state machine
-  (`backend/services/decisions.py`); database unique constraints as the last line behind every
-  idempotency check.
+- **Append-only stock ledger.** Upstream systems send snapshots ("batch X has 18 units"). The ledger
+  stores the movement (−6, `SOLD`) and updates the batch in the same transaction, so stock can
+  always be recomputed. A snapshot older than the last applied one is ignored, so a replayed export
+  cannot wind stock back.
+- **Idempotency at three layers.**
+  - **HTTP layer.** An `Idempotency-Key` middleware takes an atomic Redis `SET NX EX` lock, stores the
+    response with a fingerprint of the body, and releases the lock with a compare-and-delete Lua
+    script. A concurrent duplicate waits and replays, or gets `409` with `Retry-After`. It never runs
+    the handler twice.
+  - **Database receipts.** Ingestion keeps durable receipts in Postgres: the key, a hash of the
+    payload, and the stored response.
+  - **Unique constraints** are the last line of defence behind all of it.
+- **Transactional outbox.** The decision and its outbound price event commit together. This fixed a
+  real bug: the old code called the catalog *before* committing, so a failed commit left the
+  storefront with a price the database never recorded. Workers claim rows with
+  `FOR UPDATE SKIP LOCKED` and retry with capped exponential backoff. Events that keep failing are
+  marked dead, where an admin can see them.
+- **Concurrency control.** Optimistic locking (`version_id`) on batches and decisions, plus an
+  explicit decision state machine (`backend/services/decisions.py`). An illegal transition gets `409`.
 
 **Security and tenancy**
 
-- **Per-tenant signed inbound webhooks.** Each workspace has its own secret, Fernet-encrypted at
-  rest, rotated by an admin and shown once. `X-Darkstori-Signature: t=…,v1=HMAC(secret, "t.org.body")`
-  covers the timestamp, the organization and the body, so a request cannot be replayed after five
-  minutes or re-addressed to another workspace (`backend/services/inbound_webhook.py`).
-- **Multi-tenant isolation.** A session-level tenant filter plus per-query organization checks;
-  tests assert one workspace cannot read or write another's stock, decisions or webhooks.
-- **Auth.** JWT access and rotating refresh tokens, role checks per route, rate limiting, CodeQL in
-  CI.
+- **Isolation in the data layer.** `TenantScopedSession` adds the tenant filter to every query, joins
+  included. A `before_flush` guard stamps and checks every write. Tenant resolution fails closed: an
+  anonymous or invalid token sees only the demo workspace.
+- **Per-tenant signed webhooks.** Each workspace has its own secret, Fernet-encrypted at rest. The
+  signature covers the timestamp, the organization and the body, so a request cannot be replayed or
+  re-addressed to another tenant.
+- **Auth.** Access JWTs plus rotating, revocable refresh tokens. Role checks per route.
+  A test walks FastAPI's dependency graph and fails if any write route is reachable without
+  authentication. Rate limiting, bcrypt, a non-root container, and CodeQL in CI.
 
 **Operations**
 
-- **Migrations as code.** Alembic revisions 000–013 run up → down → up on PostgreSQL 17 in CI, and
-  every deploy migrates Neon before the API starts (`docker-entrypoint.sh`); no hand-run SQL.
-- **Tested on the real database.** `loadtest/run_load.py` runs four API workers against a temporary
-  Neon branch, then fires retry storms (20 rounds × 16 identical concurrent requests) at each write
-  path and counts rows in SQL afterwards. The Postgres runs found defects SQLite had hidden, all
-  fixed: timezone-aware timestamps that asyncpg rejected (every order insert failed), concurrent
-  first stock snapshots answering 500, and a post-commit refresh that cost three extra database
-  round trips per order (9 → 6).
-
-**Frontend (React, Vite, Tailwind, TanStack Query)**
-
-- A visual language taken from the shelf label itself: paper and ink, signage type, sticker yellow
-  reserved for markdown prices, a pricing *receipt* for every suggestion, day and night-shift modes.
+- **Migrations as code.** Alembic revisions 000–013 run up → down → up on SQLite and PostgreSQL 17 in
+  CI. Every deploy migrates before the API starts, and a failed migration stops the deploy.
+- **Tested on the real database.** The Postgres load test found three defects that SQLite had hidden,
+  all fixed:
+  - timezone-aware timestamps that asyncpg rejected, so every order insert failed;
+  - concurrent first stock snapshots answering 500;
+  - a post-commit refresh that cost three extra round trips per order.
 
 ## Architecture
 
@@ -150,12 +173,15 @@ flowchart LR
   end
 ```
 
-| Layer | Where | Hosting |
+| Layer | Stack | Hosting |
 | --- | --- | --- |
-| Web app | `frontend/` | Vercel |
-| API | `backend/` (FastAPI, async SQLAlchemy, Docker) | Render (`render.yaml`), same AWS region as the database |
-| Database | Alembic migrations in `backend/alembic/` | Neon PostgreSQL 17 |
-| Evaluation | `backend/ml/`, reports in `docs/evaluation/` | offline scripts |
+| Web app | React 18, Vite, Tailwind, TanStack Query, Zustand, Socket.IO client | Vercel (proxies `/api` and `/socket.io` to the API, so the browser stays same-origin) |
+| API | FastAPI (async), SQLAlchemy 2 + asyncpg, Alembic, Socket.IO, Redis (optional), NumPy/SciPy | Render, Docker, same AWS region as the database |
+| Database | PostgreSQL 17 (SQLite for local development and tests) | Neon |
+| Evaluation | LightGBM, pandas, offline scripts in `backend/ml/` | Reports committed in `docs/evaluation/` |
+| CI | GitHub Actions: tests, lint, migrations on Postgres 17, Docker build, frontend tests and build; CodeQL | GitHub |
+
+Design, trade-offs and known gaps are in [`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md).
 
 ### Main endpoints
 
@@ -170,23 +196,7 @@ flowchart LR
 | `GET /api/v1/stock` · `/{batch_id}/movements` | Stock on hand and its ledger |
 | `GET /api/v1/evidence/{name}` | The committed evaluation reports |
 
-More detail: [`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md) (design, trade-offs and known gaps) and
-[`docs/ROADMAP.md`](docs/ROADMAP.md).
-
-## Repository layout
-
-```
-backend/
-  api/routes/      FastAPI routers (decision loop, ingestion, stock, evidence, auth)
-  services/        demand, markdown_policy, markdown_dp, exploration, ope, stock_ledger, outbox, …
-  core/            config, security, idempotency, cache, encryption
-  database/        models and connection; alembic/ holds migrations 000–013
-  ml/              evaluation scripts that write docs/evaluation/
-  tests/           API contracts, ledger, tenancy, idempotency, policies, estimators
-frontend/src/      React app: features/decisions, features/stock, features/benchmarks
-loadtest/          run_load.py (Postgres load + retry storms), ingestion.k6.js
-docs/              SYSTEM_DESIGN.md, ROADMAP.md, evaluation/
-```
+Interactive API docs are served at `/api/docs` when the API is running.
 
 ## Run it locally
 
@@ -210,16 +220,13 @@ python -m pytest backend/tests -q        # 210 tests: API contracts, ledger, ten
 cd frontend && npx vitest run && npm run build
 ```
 
-Two of them need a real Redis and are skipped unless `TEST_REDIS_URL` is set; CI sets it. CI
-(`.github/workflows/ci.yml`) runs the backend suite with a Redis service, migrations up → down → up
-on PostgreSQL 17, the Docker image build, lint, the frontend tests and the production build; CodeQL
-scans both languages.
+Two backend tests need a real Redis and are skipped unless `TEST_REDIS_URL` is set; CI sets it.
 
 ## Reproducing the evaluations
 
-Each command rewrites its report in `docs/evaluation/`. The dataset scripts read
-FreshRetailNet-50K from `data/external/freshretailnet/` (download commands in
-[`docs/evaluation/README.md`](docs/evaluation/README.md)); the full demand backtest takes about 15
+Each command rewrites its report in `docs/evaluation/`. The dataset scripts read FreshRetailNet-50K
+from `data/external/freshretailnet/`; the download commands are in
+[`docs/evaluation/README.md`](docs/evaluation/README.md). The full demand backtest takes about 15
 minutes.
 
 | Report | Command |
@@ -232,32 +239,56 @@ minutes.
 | Load test (SQLite) | `python loadtest/run_load.py` |
 | Load test (Postgres) | `python loadtest/run_load.py --database-url-env LOADTEST_DATABASE_URL --workers 4` |
 
-For the Postgres run, put a **throwaway** database's URL (for example a Neon branch made for the
-test) in the named environment variable; the URL never appears on the command line or in the report.
+For the Postgres run, put a **throwaway** database's URL (for example a Neon branch made for the test)
+in the named environment variable; the URL never appears on the command line or in the report.
 
-## Limitations
+## Repository layout
 
-- **No field evidence yet.** Waste reduction and profit uplift need a pilot store's recorded
-  outcomes, ideally with exploration on; the live policy-evaluation endpoint currently reads only
-  the sandbox's simulated decisions.
-- **Simulated policy results depend on their assumptions.** In 8 of the 20 simulated scenarios even
-  the DP plan does significantly worse than no markdown at all (the age-only rule: 14 of 20); the
-  report lists which.
+```
+backend/
+  api/routes/      FastAPI routers: decision loop, ingestion, stock, stores, evidence, auth
+  services/        demand, markdown_policy, markdown_dp, exploration, ope, stock_ledger, outbox, …
+  core/            config, security, tenancy, idempotency, cache, rate limiting, realtime, encryption
+  database/        models, tenant-scoped session; alembic/ holds migrations 000–013
+  ml/              evaluation scripts that write docs/evaluation/
+  tests/           API contracts, ledger, tenancy, idempotency, policies, estimators
+frontend/src/      React app: features/decisions, features/stock, features/benchmarks
+loadtest/          run_load.py (Postgres load + retry storms), ingestion.k6.js
+docs/              SYSTEM_DESIGN.md, ROADMAP.md, evaluation/
+```
+
+## Limitations and next steps
+
+- **No field evidence yet.** Waste reduction and profit uplift need a pilot store's recorded outcomes,
+  ideally with exploration on. The live policy-evaluation endpoint currently reads only the sandbox's
+  simulated decisions.
+- **Simulated results depend on their assumptions.** In 8 of the 20 simulated scenarios even the DP
+  plan does significantly worse than no markdown at all (the age-only rule: 14 of 20). The report
+  lists which.
 - **Assumed price response.** One elasticity (1.5) for every product, estimated from observational
-  discounts, so it is an association, not a causal effect.
-- **Borrowed daily rhythm.** The hour-of-day profile comes from FreshRetailNet (Chinese fresh
-  retail); Indian quick-commerce evening peaks need a per-store profile.
+  discounts: an association, not a causal effect.
+- **Borrowed daily rhythm.** The hour-of-day profile comes from Chinese fresh retail. Indian
+  quick-commerce evening peaks need a per-store profile.
 - **Load test from far away.** The load machine was 245 ms from the database, so its latencies are
-  mostly network; the useful figures are round trips per request and the storm counts. At 64
-  clients, 2.6 % of new-order requests exceeded the client's 60 s timeout, cause not yet diagnosed.
-- **One API worker in production** (free plan, no Redis). Scaling out needs `REDIS_URL` for the
-  shared idempotency lock; the database constraints already reject duplicate writes across workers.
+  mostly network. At 64 clients, 2.6 % of new-order requests exceeded the client's 60 s timeout; the
+  cause is not yet diagnosed.
+- **One API worker in production** (free plan, no Redis). Scaling out needs `REDIS_URL` for the shared
+  idempotency lock. The database constraints already reject duplicate writes across workers.
+
+**Next:**
+- a pilot store's real outcomes with exploration on;
+- a per-store demand profile;
+- per-category price response;
+- a managed Redis before scaling out.
 
 The full list, with risks and planned fixes, is in
-[`docs/SYSTEM_DESIGN.md` §10](docs/SYSTEM_DESIGN.md#10-known-gaps).
+[`docs/SYSTEM_DESIGN.md` §10](docs/SYSTEM_DESIGN.md#10-known-gaps) and
+[`docs/ROADMAP.md`](docs/ROADMAP.md).
 
-## Status
+---
 
-Built, tested and deployed; not yet used by a real store. Next: a pilot store's real sales and
-markdown outcomes with exploration switched on, a per-store hour-of-day demand profile, and a
-managed Redis before running more than one API worker. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
+<div align="center">
+
+Built by **[Aaditya Uniyal](https://github.com/AadityaUniyal)**
+
+</div>
