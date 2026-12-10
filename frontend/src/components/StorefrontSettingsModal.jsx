@@ -26,13 +26,30 @@ const EVENTS = [
 
 const STORAGE_KEY = 'darkstor_storefront_config';
 
+// 32 random bytes from the browser's CSPRNG. There is deliberately no fallback:
+// a signing secret must never come from a predictable source such as the clock.
 const generateSecureSecret = () => {
-  if (typeof window !== 'undefined' && window.crypto && window.crypto.getRandomValues) {
-    const array = new Uint8Array(16);
-    window.crypto.getRandomValues(array);
-    return 'whsec_in_' + Array.from(array, byte => byte.toString(16).padStart(2, '0')).join('');
+  const bytes = new Uint8Array(32);
+  globalThis.crypto.getRandomValues(bytes);
+  return 'whsec_in_' + Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+};
+
+// Only non-secret settings are kept in the browser. Versions before this one
+// also wrote the signing secret here, so anything else found is dropped.
+const SAFE_CONFIG_KEYS = ['platform', 'webhookUrl', 'events', 'updatedAt'];
+
+const loadSavedConfig = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if (!saved || typeof saved !== 'object') return null;
+    const safe = Object.fromEntries(SAFE_CONFIG_KEYS.filter((k) => k in saved).map((k) => [k, saved[k]]));
+    if (Object.keys(saved).some((k) => !SAFE_CONFIG_KEYS.includes(k))) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(safe));
+    }
+    return safe;
+  } catch {
+    return null;
   }
-  return 'whsec_in_' + Date.now().toString(36);
 };
 
 /**
@@ -105,17 +122,10 @@ export default function StorefrontSettingsModal({ isOpen, onClose }) {
   });
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.platform) setPlatform(parsed.platform);
-        if (parsed.webhookUrl) setWebhookUrl(parsed.webhookUrl);
-        if (parsed.events) setEvents(parsed.events);
-      }
-    } catch {
-      // Fallback
-    }
+    const saved = loadSavedConfig();
+    if (saved?.platform) setPlatform(saved.platform);
+    if (saved?.webhookUrl) setWebhookUrl(saved.webhookUrl);
+    if (saved?.events) setEvents(saved.events);
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -183,6 +193,7 @@ export default function StorefrontSettingsModal({ isOpen, onClose }) {
   };
 
   const handleSave = () => {
+    // The signing secret is never persisted in the browser.
     const config = {
       platform,
       webhookUrl,
@@ -194,7 +205,7 @@ export default function StorefrontSettingsModal({ isOpen, onClose }) {
     } catch {
       // Storage unavailable
     }
-    toast.success('Storefront webhook & tax configuration saved successfully!');
+    toast.success('Storefront settings saved. The signing secret is not stored in this browser.');
     onClose();
   };
 

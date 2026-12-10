@@ -29,62 +29,106 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-def _is_safe_webhook_url(url: str) -> bool:
-    """Validate that a webhook target URL is safe and not pointing to internal/private networks (SSRF prevention)."""
+_BLOCKED_HOST_SUFFIXES = (".local", ".internal", ".localhost", ".lan")
+_BLOCKED_HOSTS = {"localhost", "metadata.google.internal"}
+
+
+def _is_public_ip(ip: ipaddress._BaseAddress) -> bool:
+    """True only for globally routable unicast addresses (no private, loopback, metadata, CGNAT...)."""
+    if ip.version == 6 and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return ip.is_global and not ip.is_multicast
+
+
+class WebhookTarget(BaseModel):
+    """A webhook destination checked against SSRF, pinned to one resolved public address."""
+    scheme: Literal["http", "https"]
+    hostname: str
+    port: int
+    path: str
+    ip: str
+
+    def request_url(self) -> str:
+        host = f"[{self.ip}]" if ":" in self.ip else self.ip
+        return f"{self.scheme}://{host}:{self.port}{self.path}"
+
+    def host_header(self) -> str:
+        default = 443 if self.scheme == "https" else 80
+        return self.hostname if self.port == default else f"{self.hostname}:{self.port}"
+
+
+def _parse_webhook_url(url: str):
+    """Split a URL into (scheme, hostname, port, path), or None when it may not be a webhook target."""
     try:
         parsed = urlparse(url)
-        if parsed.scheme not in ("http", "https"):
-            return False
-        hostname = parsed.hostname
-        if not hostname:
-            return False
+        port = parsed.port
+    except ValueError:
+        return None
+    if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
+        return None
+    hostname = parsed.hostname.lower().strip(".")
+    if hostname in _BLOCKED_HOSTS or hostname.endswith(_BLOCKED_HOST_SUFFIXES):
+        return None
+    port = port or (443 if parsed.scheme == "https" else 80)
+    path = parsed.path or "/"
+    if parsed.query:
+        path = f"{path}?{parsed.query}"
+    return parsed.scheme, hostname, port, path
 
-        lower_host = hostname.lower().strip(".")
-        # Block localhost and internal names
-        if (
-            lower_host in ("localhost", "127.0.0.1", "0.0.0.0", "::1", "metadata.google.internal")
-            or lower_host.endswith(".local")
-            or lower_host.endswith(".internal")
-            or lower_host.endswith(".localhost")
-            or lower_host.endswith(".lan")
-        ):
-            return False
 
-        # If it's an IP literal
+def _public_addresses(addresses) -> list[str] | None:
+    """The addresses as strings if every one is public; None if any is not (or there are none)."""
+    checked = []
+    for raw in addresses:
         try:
-            ip = ipaddress.ip_address(lower_host)
-            if (
-                ip.is_private
-                or ip.is_loopback
-                or ip.is_link_local
-                or ip.is_reserved
-                or ip.is_multicast
-                or ip.is_unspecified
-            ):
-                return False
-            return True
+            ip = ipaddress.ip_address(str(raw).split("%", 1)[0])
         except ValueError:
-            # Domain name: verify resolved IP addresses if resolvable
-            try:
-                addr_info = socket.getaddrinfo(lower_host, None)
-                for family, _, _, _, sockaddr in addr_info:
-                    ip_str = sockaddr[0]
-                    resolved_ip = ipaddress.ip_address(ip_str)
-                    if (
-                        resolved_ip.is_private
-                        or resolved_ip.is_loopback
-                        or resolved_ip.is_link_local
-                        or resolved_ip.is_reserved
-                        or resolved_ip.is_multicast
-                        or resolved_ip.is_unspecified
-                    ):
-                        return False
-            except socket.gaierror:
-                pass
+            return None
+        if not _is_public_ip(ip):
+            return None
+        checked.append(str(ip))
+    return checked or None
 
-        return True
-    except Exception:
+
+def _is_safe_webhook_url(url: str) -> bool:
+    """Synchronous check used for validation only; delivery goes through :func:`_resolve_webhook_target`."""
+    parts = _parse_webhook_url(url)
+    if parts is None:
         return False
+    try:
+        return _public_addresses([ipaddress.ip_address(parts[1])]) is not None
+    except ValueError:
+        pass
+    try:
+        infos = socket.getaddrinfo(parts[1], parts[2], proto=socket.IPPROTO_TCP)
+    except socket.gaierror:
+        return False
+    return _public_addresses(info[4][0] for info in infos) is not None
+
+
+async def _resolve_webhook_target(url: str) -> WebhookTarget | None:
+    """Resolve the host once, require every address to be public, and pin the request to one of them.
+
+    Connecting to the address that was checked (rather than letting the HTTP
+    client resolve the name again) closes the DNS-rebinding gap where a name
+    answers with a public address for the check and a private one for the request.
+    """
+    parts = _parse_webhook_url(url)
+    if parts is None:
+        return None
+    scheme, hostname, port, path = parts
+    try:
+        addresses = [ipaddress.ip_address(hostname)]
+    except ValueError:
+        try:
+            infos = await asyncio.get_running_loop().getaddrinfo(hostname, port, proto=socket.IPPROTO_TCP)
+        except socket.gaierror:
+            return None
+        addresses = [info[4][0] for info in infos]
+    public = _public_addresses(addresses)
+    if public is None:
+        return None
+    return WebhookTarget(scheme=scheme, hostname=hostname, port=port, path=path, ip=public[0])
 
 
 class OrderEventIn(BaseModel):
@@ -297,8 +341,12 @@ async def _apply_snapshot(
         if delta:
             try:
                 event_type = stock_ledger.classify(delta, item.movement, created=False)
-            except stock_ledger.MovementMismatch as exc:
-                raise HTTPException(status_code=422, detail=f"{item.batch_code}: {exc}") from exc
+            except stock_ledger.MovementMismatch:
+                direction = "decrease" if delta < 0 else "increase"
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"{item.batch_code}: the declared movement cannot {direction} stock",
+                ) from None
         batch.quantity = item.quantity
         batch.current_price = resolved_price
         batch.expiry_time = expiry_time
@@ -426,9 +474,11 @@ async def sync_inventory_batches_bulk(
     try:
         for item in batches:
             results.append(await _apply_snapshot(db, item, organization_id, user_id, now))
-    except stock_ledger.LedgerConflict as exc:
+    except stock_ledger.LedgerConflict:
         await db.rollback()
-        raise HTTPException(status_code=409, detail=f"{exc} was already used for a different payload") from exc
+        raise HTTPException(
+            status_code=409, detail="An event_id in this file was already used for a different payload",
+        ) from None
     except IntegrityError:
         # A concurrent upload created one of these batches first.
         await db.rollback()
@@ -495,16 +545,21 @@ async def test_storefront_webhook(
     code = 200
     detail = "Webhook payload signed and verified. Destination test simulated successfully."
 
-    # If it's an external HTTP/HTTPS URL, validate against SSRF and attempt ping
+    # External HTTP/HTTPS targets are checked against SSRF and pinged at the checked address.
     if item.webhook_url.startswith("http://") or item.webhook_url.startswith("https://"):
-        if not _is_safe_webhook_url(item.webhook_url):
+        target = await _resolve_webhook_target(item.webhook_url)
+        if target is None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid webhook target URL. Target must be a publicly accessible HTTP/HTTPS destination.",
             )
+        pinned_headers = {**headers, "Host": target.host_header()}
+        extensions = {"sni_hostname": target.hostname} if target.scheme == "https" else {}
         try:
-            async with httpx.AsyncClient(timeout=4.0, follow_redirects=False) as client:
-                res = await client.post(item.webhook_url, content=raw_json, headers=headers)
+            async with httpx.AsyncClient(timeout=4.0, follow_redirects=False, trust_env=False) as client:
+                res = await client.post(
+                    target.request_url(), content=raw_json, headers=pinned_headers, extensions=extensions,
+                )
                 code = res.status_code
                 status_str = "delivered" if res.is_success else "http_error"
                 detail = f"Received HTTP {code} from storefront endpoint."
@@ -512,17 +567,17 @@ async def test_storefront_webhook(
             status_str = "timeout"
             code = 504
             detail = "Webhook delivery timed out after 4 seconds."
-            logger.warning("Webhook delivery timed out for %s", item.webhook_url)
+            logger.warning("Webhook delivery timed out for host %s", target.hostname)
         except httpx.HTTPError:
             status_str = "unreachable"
             code = 502
             detail = "Unable to connect to storefront webhook endpoint."
-            logger.warning("Webhook HTTP connection error for %s", item.webhook_url)
+            logger.warning("Webhook HTTP connection error for host %s", target.hostname)
         except Exception:
             status_str = "unreachable"
             code = 500
             detail = "Webhook test delivery failed due to a network connection error."
-            logger.exception("Unexpected error during webhook delivery to %s", item.webhook_url)
+            logger.exception("Unexpected error during webhook delivery to host %s", target.hostname)
 
     latency_ms = round((time.perf_counter() - start_time) * 1000.0, 1)
 

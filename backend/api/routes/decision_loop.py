@@ -42,7 +42,7 @@ from backend.services import demand, exploration, markdown_policy, ope, outbox
 from backend.services.catalog_webhook import (
     PRICE_MARKDOWN_EVENT, build_price_markdown_payload, delivery_configured,
 )
-from backend.services.decisions import InvalidTransition, next_state
+from backend.services.decisions import STATES, InvalidTransition, next_state
 
 router = APIRouter()
 ACTION_NAME = "DECISION_LOOP_FEEDBACK"
@@ -296,10 +296,16 @@ async def _load_decision(db: AsyncSession, batch_id: int, recommendation_id: str
 
 
 def _transition(decision: MarkdownDecision | None, action: str) -> str:
+    current = decision.state if decision else None
     try:
-        return next_state(decision.state if decision else None, action)
-    except InvalidTransition as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
+        return next_state(current, action)
+    except InvalidTransition:
+        # Built from known values, never from the exception text.
+        readable = current if current in STATES else "undecided"
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cannot {action.replace('_', ' ')} a recommendation that is {readable}",
+        ) from None
 
 
 async def _commit_or_conflict(db: AsyncSession, *, flush_only: bool = False) -> None:
