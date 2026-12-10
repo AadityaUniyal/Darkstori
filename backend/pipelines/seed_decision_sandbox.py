@@ -102,15 +102,30 @@ async def _reset_store(db, store: DarkStore) -> None:
     await db.execute(delete(StockLedger).where(StockLedger.store_id == store.id))
 
 
+_POISSON_CHUNK = 30.0  # exp(-30) is far from underflow, so inversion always terminates
+
+
 def _poisson(rng: random.Random, lam: float) -> int:
-    """Inverse-transform Poisson draw; dependency-free and reproducible."""
-    k, p = 0, math.exp(-lam)
-    cumulative, u = p, rng.random()
-    while u > cumulative:
-        k += 1
-        p *= lam / k
-        cumulative += p
-    return k
+    """Inverse-transform Poisson draw; dependency-free and reproducible.
+
+    A large mean is drawn as a sum of independent Poisson(≤ 30) draws (the sum of
+    Poissons is Poisson). Inverting Poisson(λ) directly hangs for large λ:
+    ``exp(-λ)`` underflows to 0 above about 745, the cumulative probability then
+    never grows, and the loop never ends.
+    """
+    total = 0
+    while True:  # one pass for lam <= 30, which keeps the random stream as before
+        part = min(lam, _POISSON_CHUNK)
+        lam -= part
+        k, p = 0, math.exp(-part)
+        cumulative, u = p, rng.random()
+        while u > cumulative and p > 0:
+            k += 1
+            p *= part / k
+            cumulative += p
+        total += k
+        if lam <= 0:
+            return total
 
 
 def simulate_history(rng: random.Random, item: Item, now: datetime):
